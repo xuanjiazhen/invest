@@ -1,26 +1,25 @@
 @startuml
 !include <C4/C4_Dynamic.puml>
-title 运行场景：运行期异步调用
+title 运行场景 · 异步调用 readText
 
-Container(thread, "宿主应用线程", "C++", "调用方，携带 C++ 回调")
-Container(gen, "生成代码", "C++14", "")
-Container(dispatcher, "Env & Dispatcher", "runtime/", "")
-Container(async, "Async Bridge", "runtime/", "")
-Container(value, "Value & Conversion", "runtime/", "")
-Container(error, "Error Mapping", "runtime/", "")
-Container(env, "环境线程", "ArkTS 运行时环境", "")
-System_Ext(arkts, "ArkTS 系统模块", "返回 Promise")
+Person(dev, "C++ 业务代码", "")
+Container(binding, "生成的 C++ 绑定", "C++14", "")
+Container(rt, "Runtime Support Library", "私有实现", "")
+System_Ext(napi, "HarmonyOS Node-API", "运行时互操作")
+System_Ext(sdk, "ArkTS SDK", "@kit.CoreFileKit")
 
-Rel(thread, gen, "调用，传入 C++ 回调")
-Rel(gen, dispatcher, "投递发起任务；投递后调用即返回")
-Rel(dispatcher, env, "在环境线程执行", "IF-06")
-Rel(env, async, "创建 onResolve 与 onReject 两个回调函数")
-Rel(env, value, "转换实参")
-Rel(env, arkts, "调用方法得到 Promise，再调用 then(onResolve, onReject)", "IF-07")
-Rel(arkts, env, "稍后：触发 onResolve 或 onReject")
-Rel(env, value, "结果转换为 C++ 类型；接口与类转为对象句柄")
-Rel(env, error, "拒绝时构造 ArkError")
-Rel(async, thread, "调用 C++ 回调：值或 ArkError，恰好一次")
+Rel(dev, binding, "readText(session, path)", "IF-08")
+Rel(binding, rt, "校验会话并建立 C++ Promise")
+Rel(rt, napi, "发起 Promise 调用", "IF-06")
+Rel(napi, sdk, "执行 fileIo.readText", "IF-07")
+Rel(sdk, napi, "返回 Promise 或同步异常", "IF-07")
+Rel(napi, rt, "关联 ArkTS Promise 或返回异常", "IF-06")
+Rel(binding, dev, "返回 C++ Promise", "IF-08")
+Rel(dev, binding, "then() / catchError()", "IF-08")
+Rel(sdk, napi, "Promise 完成或拒绝", "IF-07")
+Rel(napi, rt, "传回完成值或 SDK 错误", "IF-06")
+Rel(rt, binding, "发布首个终态并排队处理")
+Rel(binding, dev, "运行成功或拒绝回调", "IF-08")
 
 SHOW_LEGEND()
 @enduml

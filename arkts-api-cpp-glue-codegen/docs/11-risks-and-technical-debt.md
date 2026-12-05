@@ -2,284 +2,274 @@
 
 ## 概述
 
-本章跟踪 10 个风险与 3 项技术债，没有 Critical 级别的事项：High 4 个，Medium 4 个，Low 2 个。其中 4 个风险（RISK-01、RISK-02、RISK-06、RISK-10）与运行期的线程、引用和模块加载有关，只能在设备上用端到端测试确认；第 10.3 节的全部 10 个场景都未度量，对应的复核点列在 11.4。风险与架构决策的对应见各风险的 Traces to 行。
+本章跟踪 10 个交付风险与 3 项技术债。风险或技术债的关闭以对应处置和复核证据为准。
 
 ---
 
 ## 11.1 风险与债务汇总矩阵
 
 | ID | Title | Type | Probability | Impact | Priority | Status |
-|----|-------|------|------------|--------|---------|--------|
-| RISK-01 | 非环境线程的同步等待与环境线程互相等待 | Architecture | Medium | High | High | Open |
-| RISK-02 | 系统模块在部分运行环境下加载失败 | Integration | Medium | High | High | Open |
-| RISK-03 | SDK 语法与标签演进使覆盖率下降 | Dependency | High | Medium | High | Open |
-| RISK-06 | 对象句柄的强引用使 ArkTS 对象无法回收 | Architecture | Medium | High | High | Open |
-| RISK-04 | 前端对 TypeScript 编译器版本的依赖 | Dependency | Medium | Medium | Medium | Open |
-| RISK-05 | 数据结构体之间的循环包含 | Architecture | Medium | Medium | Medium | Open |
-| RISK-07 | 重载映射后在 C++ 侧变得相同 | Architecture | Medium | Medium | Medium | Open |
-| RISK-09 | Node-API 扩展接口的最低 API 版本 | Dependency | High | Low | Medium | Open |
-| RISK-08 | 全量生成物的编译时间与体积 | Architecture | Medium | Low | Low | Open |
-| RISK-10 | 带默认导出的模块中，具名导出的运行期可达性未在已采集文档中确立 | Integration | Medium | Low | Low | Open |
-| DEBT-01 | 类型参数所在的位置降级为 `ark::Value` | Deliberate | — | Medium | Medium | Open |
-| DEBT-02 | 字符串字面量联合类型映射为 `std::string_view` | Deliberate | — | Low | Low | Open |
-| DEBT-03 | 需要应用上下文的 API 依赖宿主注入 `Context` | Deliberate | — | Medium | Medium | Open |
+|----|-------|------|-------------|--------|----------|--------|
+| RISK-01 | 环境线程阻塞与重入 | Architecture | Medium | High | High | Open |
+| RISK-02 | 目标环境的 SDK 模块不可用 | Integration | Medium | High | High | Open |
+| RISK-03 | SDK 语法和可见性标签演进 | Dependency | High | Medium | High | Open |
+| RISK-06 | 跨边界引用跨越会话生命周期 | Architecture | Medium | High | High | Open |
+| RISK-04 | 共享解析器与中间表示版本不兼容 | Dependency | Medium | Medium | Medium | Open |
+| RISK-05 | 按值数据类型形成循环依赖 | Architecture | Medium | Medium | Medium | Open |
+| RISK-07 | 重载映射产生相同 C++ 签名 | Architecture | Medium | Medium | Medium | Open |
+| RISK-09 | 目标 SDK 的私有运行桥能力受限 | Dependency | High | Low | Medium | Open |
+| RISK-08 | Kit 依赖闭包扩大生成物 | Architecture | Medium | Low | Low | Open |
+| RISK-10 | 具名导出的运行期路径与声明不一致 | Integration | Medium | Low | Low | Open |
+| DEBT-01 | 开放泛型的绑定范围 | Deliberate | — | Medium | Medium | Open |
+| DEBT-02 | 字符串字面量联合类型的校验 | Deliberate | — | Low | Low | Open |
+| DEBT-03 | 依赖应用上下文的绑定初始化 | Deliberate | — | Medium | Medium | Open |
 
 ---
 
 ## 11.2 Technical Risks
 
-### RISK-01: 非环境线程的同步等待与环境线程互相等待
+### RISK-01: 环境线程阻塞与重入
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Architecture |
-| **Description** | 调用方在非环境线程上同步等待结果时，若它持有一把锁，而环境线程上正在执行的任务（包括回调）需要这把锁，双方互相等待，形成死锁。另一种表现是 C++ 回调在环境线程上阻塞，使该环境上后续的全部调用被推迟。 |
+| **Description** | 业务回调若阻塞或等待需要环境线程处理的任务，会延迟同一会话的完成或注销。宿主自行持有的锁也可能形成重入死锁。 |
 | **Probability** | Medium |
 | **Impact** | High |
 | **Priority** | High |
-| **Mitigation** | 调用方在环境线程时直接执行，不投递；同步等待可以设置超时；使用说明写明回调中不得阻塞；同步等待超过 1 秒时输出一条运行期日志；端到端测试覆盖多线程并发调用与回调内发起调用的场景 |
+| **Mitigation** | 同步绑定在环境线程执行，其他线程通过 `hle::Dispatcher` 显式投递。测试同线程重入、队列满载、并发注销与关闭，确认绑定没有隐式同步等待。 |
+| **Owner** | Runtime Support Library |
+| **Closure criteria** | 同线程重入、异步投递、注销与关闭用例通过。 |
 | **Status** | Open |
 
-**Context:** 线程模型把全部 Node-API 调用收敛到环境线程（ADR-008），异步接口统一为回调（ADR-005）。锁的持有关系在宿主应用中，库无法检测。
-
-**Traces to:** ADR-005、ADR-008；第 2.1 节
+**Traces to:** ADR-005、ADR-008，QS-02、QS-08、QS-11
 
 ---
 
-### RISK-02: 系统模块在部分运行环境下加载失败
+### RISK-02: 目标环境的 SDK 模块不可用
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Integration |
-| **Description** | 按模块名加载系统模块的结果取决于运行环境。文档写明：未找到文件或 `build-profile.json5` 配置错误时返回 `napi_generic_failure`；系统侧非预期行为导致模块无法加载时抛出 cppcrash（`../knowledge/03-cpp-arkts-interop.md` 第 4 节）。加载还需要宿主给出 `bundleName/moduleName`。 |
+| **Description** | 声明可解析也可能因镜像、设备能力、权限或宿主配置而无法运行。生成时的导出可达性只证明声明侧路径。 |
 | **Probability** | Medium |
 | **Impact** | High |
 | **Priority** | High |
-| **Mitigation** | 模块在首次使用时才加载，失败只影响用到该模块的调用；加载失败以错误码 `-2` 返回；宿主可以用 `ark::PreloadModule` 在启动阶段集中加载并及早发现失败；元数据清单记录每个模块的加载名；`--module` 选项可以只生成目标设备上确实可用的模块；cppcrash 无法由库捕获，写进使用说明 |
+| **Mitigation** | 优先使用按实际公开 Kit 导入生成的注册表。目标环境验证通过后才启用按需加载后备方案。失败时保留 Kit、导出路径和错误类别，用同环境 ArkTS 直调定位。 |
+| **Owner** | Code Generator、Runtime Support Library |
+| **Closure criteria** | 目标镜像按 Kit 复现加载，明确失败属于工具、SDK 或运行环境。 |
 | **Status** | Open |
 
-**Context:** 模块加载策略见 ADR-012。生成工具无法在生成时验证目标设备上的模块可用性。
-
-**Traces to:** ADR-012；IF-06
+**Traces to:** ADR-012、ADR-013，QS-01、QS-08
 
 ---
 
-### RISK-03: SDK 语法与标签演进使覆盖率下降
+### RISK-03: SDK 语法和可见性标签演进
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Dependency |
-| **Description** | 新版本 SDK 引入新的声明语法、新的 JSDoc 标签或新的 `@since` 写法时，解析覆盖率或元数据完整性下降。本机 SDK 已有 22 种类型节点语法，`.d.ets` 含 ArkTS 特有语法，其中 `@ohos.annotation.d.ets` 有 6 处语法被解析器拒绝。 |
+| **Description** | 新声明语法和可见性标签可能改变共享前端的解析结果、公开导出的范围，以及已有映射的适用条件。 |
 | **Probability** | High |
 | **Impact** | Medium |
 | **Priority** | High |
-| **Mitigation** | 前端使用 SDK 自带的编译器，随 SDK 一起更新（ADR-002）；不可映射的声明逐条降级（ADR-009）；覆盖率以 `evidence/dts-census.json` 与 `evidence/export-census.json` 为基线，普查脚本可以在新 SDK 上重跑；报告按文件给出解析、降级、跳过的计数，持续集成中比较相邻两个 SDK 版本的报告 |
+| **Mitigation** | 在固定 SDK 上重跑公开 Kit 和依赖声明扫描，比较解析与跳过诊断。新增语法或标签规则前补齐样本，并回归 C++ 和既有仓颉生成路径。 |
+| **Owner** | HLE Declaration Front-End |
+| **Closure criteria** | 验收 SDK 的公开声明差异均可解释，两条后端通过兼容回归。 |
 | **Status** | Open |
 
-**Context:** 输入文件的形态由 SDK 决定，本系统只能适配（第 2.1 节）。
-
-**Traces to:** ADR-002、ADR-009；QS-01、QS-02、QS-04
+**Traces to:** ADR-001、ADR-002、ADR-004、ADR-009，QS-01、QS-04、QS-10
 
 ---
 
-### RISK-06: 对象句柄的强引用使 ArkTS 对象无法回收
+### RISK-06: 跨边界引用跨越会话生命周期
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Architecture |
-| **Description** | 对象句柄包装类以 `napi_ref` 强引用持有 ArkTS 对象。强引用阻止垃圾回收（`../knowledge/03-cpp-arkts-interop.md` 第 10 节）。包装类被长期保存或忘记释放时，对应的 ArkTS 对象与其占用的内存一直存活。 |
+| **Description** | 对象引用、订阅和异步操作若在关闭后仍保留，可能阻止资源回收，或在 C++ 对象销毁后触发回调。 |
 | **Probability** | Medium |
 | **Impact** | High |
 | **Priority** | High |
-| **Mitigation** | 包装类只可移动，析构即释放引用；引用的释放经待释放队列在环境线程执行；调试构建提供查询存活引用数量的接口；使用说明写明包装类的生命周期规则；端到端测试覆盖反复创建与释放对象后的引用计数 |
+| **Mitigation** | 运行时支撑库按会话跟踪对象、操作和订阅。测试反复创建和关闭、注销与投递竞争、迟到完成，以及关闭后的内存和回调状态。 |
+| **Owner** | Runtime Support Library |
+| **Closure criteria** | 关闭和注销后的回调与对象资源释放通过重复及并发用例。 |
 | **Status** | Open |
 
-**Context:** 对象接口的表示见 ADR-006。
-
-**Traces to:** ADR-006、ADR-008
+**Traces to:** ADR-005、ADR-006、ADR-007、ADR-008，QS-02、QS-08、QS-11
 
 ---
 
-### RISK-04: 前端对 TypeScript 编译器版本的依赖
+### RISK-04: 共享解析器与中间表示版本不兼容
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Dependency |
-| **Description** | 解析器行为随 TypeScript 版本变化：语法接受范围、诊断文本、枚举常量求值都可能不同。`.d.ets` 的解析依赖 SDK 分支对编译器的扩展（`ScriptKind.ETS`），该扩展不在 TypeScript 的公开发行版中。 |
+| **Description** | TypeScript 解析器、HLE 每文件中间表示或 C++ 扩展模型升级后，未识别的节点与字段会使解析结果、中间表示缓存或既有后端发生偏差。 |
 | **Probability** | Medium |
 | **Impact** | Medium |
 | **Priority** | Medium |
-| **Mitigation** | npm 包锁定 `typescript` 的确切版本，编译器模块的路径可以用选项指定；中间表示写入 `parserVersion`；中间表示的基线比对可以在升级编译器时定位受影响的声明 |
+| **Mitigation** | 锁定 HLE 基线、解析器和模型版本，将影响结果的版本纳入缓存键。遇到不兼容版本明确报错。升级时复跑模型快照与既有仓颉后端样例。 |
+| **Owner** | HLE Declaration Front-End |
+| **Closure criteria** | 兼容版本可复现，未知版本产生明确诊断且隔离缓存。 |
 | **Status** | Open |
 
-**Context:** 前端的解析器选择见 ADR-002。
-
-**Traces to:** ADR-002；QS-04、QS-09
+**Traces to:** ADR-002、ADR-003、ADR-010，QS-03、QS-04、QS-07、QS-09、QS-10
 
 ---
 
-### RISK-05: 数据结构体之间的循环包含
+### RISK-05: 按值数据类型形成循环依赖
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Architecture |
-| **Description** | 两个只含属性的接口互相包含（可以直接包含，也可以经由第三个接口或另一个模块间接包含）时，按值复制的结构体在 C++ 中需要对方是完整类型，无法编译。本机 SDK 中接口之间的嵌套引用很普遍，是否存在环尚未逐项核对。 |
+| **Description** | 互相引用的声明可能无法生成为可在 C++ 中完整定义的按值数据结构，也可能在转换时形成循环。 |
 | **Probability** | Medium |
 | **Impact** | Medium |
 | **Priority** | Medium |
-| **Mitigation** | Corpus Linker 在依赖图上检测环；检测到环时，把环中源顺序最后的一条包含关系降级为 `ark::Value` 并登记 `warning`；测试语料中加入循环包含的样本 |
+| **Mitigation** | 映射前检测递归关系。只有 SDK 对象身份和生命周期契约明确时才使用强类型对象代理。其余受影响的签名跳过并标明类型路径。 |
+| **Owner** | Type Mapper |
+| **Closure criteria** | 递归样本按值或对象方案可以编译和调用，其余签名有可定位诊断。 |
 | **Status** | Open |
 
-**Context:** 数据结构体的判定见 ADR-006；依赖图由 Corpus Linker 提供（ADR-004）。
-
-**Traces to:** ADR-004、ADR-006；QS-02
+**Traces to:** ADR-006、ADR-009，QS-02、QS-04
 
 ---
 
-### RISK-07: 重载映射后在 C++ 侧变得相同
+### RISK-07: 重载映射产生相同 C++ 签名
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Architecture |
-| **Description** | ArkTS 中参数类型不同的两个重载，映射后参数列表可能相同：两个类型都降级为 `ark::Value`，或者参数只是字符串字面量不同。后者只按字面量拆分函数名的规则处理；前者保留源顺序靠前的重载，其余不可调用。参数类型列表完全相同的重载组在本机 SDK 中有 6 组。 |
+| **Description** | 联合类型、可选参数或字面量重载在映射后可能具有相同参数列表，导致 C++ 重定义或调用歧义。 |
 | **Probability** | Medium |
 | **Impact** | Medium |
 | **Priority** | Medium |
-| **Mitigation** | 被折叠的重载逐条登记 `warning`，附原签名；映射计划可以导出审查；字面量参数的重载组按字面量生成独立函数（第 8.2 节） |
+| **Mitigation** | 按最终 C++ 签名检查冲突。存在明确的语义区分规则时生成可区分接口，其余冲突签名逐条诊断。保留原始签名与位置。 |
+| **Owner** | Type Mapper、Code Generator |
+| **Closure criteria** | 重载冲突样本可稳定区分或跳过，公开头可独立编译。 |
 | **Status** | Open |
 
-**Context:** 降级策略见 ADR-009；类型映射规则见第 8.2 节。
-
-**Traces to:** ADR-009；QS-02
+**Traces to:** ADR-009、ADR-011，QS-02、QS-09
 
 ---
 
-### RISK-09: Node-API 扩展接口的最低 API 版本
+### RISK-09: 目标 SDK 的私有运行桥能力受限
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Dependency |
-| **Description** | 生成物用到的扩展接口中，`napi_load_module_with_info`、`napi_create_ark_runtime`、`napi_run_event_loop` 自 API 12 起提供。系统版本低于 12 的设备上，生成物无法加载模块。 |
+| **Description** | 运行时依赖的 Node-API 扩展可能随 SDK 和镜像而异。模块加载、线程调度和关闭行为都需满足宿主环境的实际能力。 |
 | **Probability** | High |
 | **Impact** | Low |
 | **Priority** | Medium |
-| **Mitigation** | 版本要求集中在运行时支撑库内，生成代码不直接调用扩展接口；Build Emitter 在构建描述中写入最低版本；使用说明写明该要求 |
+| **Mitigation** | 优先复用宿主已有环境及生成的导入注册。仅在目标 SDK 声明和运行行为均有证据时启用可选私有能力。以不含 Node-API 头文件搜索路径的 C++14 编译检查守住公开边界。 |
+| **Owner** | Runtime Support Library |
+| **Closure criteria** | 所用私有能力在目标 SDK 和镜像上有证据，公开头隔离编译通过。 |
 | **Status** | Open |
 
-**Context:** 约束见第 2.1 节；模块加载策略见 ADR-012。
-
-**Traces to:** ADR-007、ADR-012；QS-08
+**Traces to:** ADR-007、ADR-008、ADR-012，QS-02、QS-08
 
 ---
 
-### RISK-08: 全量生成物的编译时间与体积
+### RISK-08: Kit 依赖闭包扩大生成物
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Architecture |
-| **Description** | 对全量目录生成的代码包含数百个编译单元，而宿主应用通常只用到其中少数模块。全部编译会拖慢宿主应用的构建。 |
+| **Description** | 单一 Kit 的导出可能引用大量跨模块类型，使声明扫描、生成耗时和生成物体积增长，也增加项目后续的编译成本。 |
 | **Probability** | Medium |
 | **Impact** | Low |
 | **Priority** | Low |
-| **Mitigation** | `--module` 选项只生成指定的模块；每个声明文件是一个编译单元，头文件只包含它依赖的声明；构建描述以模块为目标粒度；原型阶段实测全量编译时间 |
+| **Mitigation** | 以所选 Kit 的可达导出和依赖闭包限定产物。单列冷启动和增量生成耗时、生成文件数及大小。将项目构建耗时和调用性能分开复核。 |
+| **Owner** | Corpus Linker、Code Generator |
+| **Closure criteria** | 冻结 Kit 生成墙钟、闭包规模和产物体积已分别核查。 |
 | **Status** | Open |
 
-**Context:** 全量目录是首期输入的量级参照（第 3.1 节、第 6.1 节）。
-
-**Traces to:** ADR-001；QS-06、QS-07
+**Traces to:** ADR-004、ADR-010，QS-06、QS-07、QS-11
 
 ---
 
-### RISK-10: 带默认导出的模块中，具名导出的运行期可达性未在已采集文档中确立
+### RISK-10: 具名导出的运行期路径与声明不一致
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Integration |
-| **Description** | 头文件注释写明 `napi_load_module_with_info` 默认返回模块的默认导出对象（`../knowledge/03-cpp-arkts-interop.md` 第 3 节）。模块同时有默认导出与具名导出时，具名导出的运行期值如何取得，已采集的文档没有说明。本机 SDK 中这种情况只涉及 4 个类：`SimpleAnimatorOptions`、`TaskSignal`、`AtomicFile`、`LevelOrder`；`hms-api` 中 1 个类。 |
+| **Description** | 同一 SDK 模块同时存在默认导出和具名导出时，按模块名取得的运行期对象可能无法提供声明标记的具名导出。 |
 | **Probability** | Medium |
 | **Impact** | Low |
 | **Priority** | Low |
-| **Mitigation** | 中间表示保留每条声明的到达方式（ADR-004），元数据清单记录它，查找方式可以在运行时支撑库内调整；原型阶段在设备上验证；无法取得时这 5 个类不生成调用入口并登记诊断 |
+| **Mitigation** | 按公开 Kit 的真实导出路径生成注册表。可选按需加载路径在验证默认导出与具名导出行为后启用。失败时记录具体路径及运行检查结果。 |
+| **Owner** | Code Generator、Runtime Support Library |
+| **Closure criteria** | 使用真实 Kit 导入复验默认和具名导出，记录加载失败归因。 |
 | **Status** | Open |
 
-**Context:** 导出形态的统计见 `../knowledge/02-arkts-api-declarations.md` 第 11.3 节。
-
-**Traces to:** ADR-004、ADR-012
+**Traces to:** ADR-004、ADR-012，QS-01、QS-08
 
 ---
 
 ## 11.3 Technical Debt
 
-### DEBT-01: 类型参数所在的位置降级为 `ark::Value`
+### DEBT-01: 开放泛型的绑定范围
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Deliberate |
 | **Affected component** | Type Mapper |
+| **Description** | 未绑定类型参数或未实现约束的泛型签名无法建立稳定的 C++14 接口。只在类型实参和约束均可落实为已支持映射时生成，其他签名保留源位置和诊断。 |
+| **Impact** | Medium |
 | **Priority** | Medium |
+| **Resolution** | 根据目标 Kit 中的实际签名补齐约束与实例化规则，验证公开类型、所有权和运行时转换一致后再加入支持。 |
 | **Status** | Open |
 
-**Description:** 带类型参数的声明，其类型参数出现的全部位置映射为 `ark::Value`。本机 SDK 中带类型参数的签名有 58 个，带类型参数的接口 23 个、类 32 个、类型别名 12 个。
-
-**Why it exists:** C++ 模板无法在运行期与 ArkTS 的类型实参对应；映射为 `ark::Value` 可以让这些声明进入生成物并保持可编译（ADR-009）。
-
-**Impact if unaddressed:** 这些接口在 C++ 侧没有静态类型约束，调用方需要自行转换。
-
-**Remediation:** 为类型参数引入 C++ 模板包装，在调用点由调用方给出目标类型；需要先在测试语料上验证类型实参在运行期的形态。
+**Traces to:** ADR-006、ADR-009，QS-02、QS-04、QS-08
 
 ---
 
-### DEBT-02: 字符串字面量联合类型映射为 `std::string_view`
+### DEBT-02: 字符串字面量联合类型的校验
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Deliberate |
-| **Affected component** | Type Mapper |
+| **Affected component** | Type Mapper、Runtime Support Library |
+| **Description** | 字符串字面量集合可能用于值约束或重载区分。公开绑定需在 C++14 中保留 SDK 给出的取值边界。 |
+| **Impact** | Low |
 | **Priority** | Low |
+| **Resolution** | 根据实际用法生成带校验的 C++ 字符串接口或强类型表示。重载依赖字面量区分时增加冲突检查和非法值用例。缺少可靠转换规则的签名单独诊断。 |
 | **Status** | Open |
 
-**Description:** 成员全为字符串字面量的联合类型映射为 `std::string_view`，允许的取值只写在注释与元数据清单中。作为参数的这类联合在本机 SDK 中有 21 个签名。
-
-**Why it exists:** 取值清单可能很大，逐一生成枚举会让接口体积膨胀；字符串字面量在 ArkTS 侧也只是字符串。
-
-**Impact if unaddressed:** 传入未列出的取值时，错误由 ArkTS 侧在运行期以 401 报告，C++ 侧没有编译期检查。
-
-**Remediation:** 为成员数不超过阈值的联合生成枚举类与转换函数。
+**Traces to:** ADR-009、ADR-011，QS-02、QS-04
 
 ---
 
-### DEBT-03: 需要应用上下文的 API 依赖宿主注入 `Context`
+### DEBT-03: 依赖应用上下文的绑定初始化
 
 | Attribute | Value |
 |-----------|-------|
 | **Type** | Deliberate |
-| **Affected component** | Runtime Support Library、Code Generator |
+| **Affected component** | Code Generator、Runtime Support Library |
+| **Description** | 需要应用上下文的调用依赖宿主提供真实的上下文及生命周期。不同宿主入口可能需要补充初始化配置。 |
+| **Impact** | Medium |
 | **Priority** | Medium |
+| **Resolution** | 默认生成宿主初始化和导出注册。特殊宿主通过项目级适配传入可验证的上下文。C++ 业务调用使用同一绑定接口。Top 10 Kit 验收时计入范围内仍需手写的适配。 |
 | **Status** | Open |
 
-**Description:** 首参为 ArkTS `Context` 的 API，要求宿主应用先从 ArkTS 侧取得该对象并交给 C++ 侧。运行时支撑库不提供取得应用上下文的办法。
-
-**Why it exists:** 应用上下文由 ArkTS 侧的应用框架创建；`Context` 在声明文件中是 `application/Context.d.ts` 中的类，运行时支撑库没有可以创建它的接口。
-
-**Impact if unaddressed:** 没有 ArkTS 侧的进程（使用 Standalone Runtime 的进程）无法调用这部分 API；有 ArkTS 侧的宿主需要写一段把 `Context` 传下来的桥接代码。
-
-**Remediation:** 在使用说明中给出桥接代码的写法；评估能否经运行时环境取得全局对象中的应用上下文，需要设备上的验证。
+**Traces to:** ADR-007、ADR-012，QS-02、QS-08
 
 ---
 
 ## 11.4 质量场景的复核点
 
-第 10.3 节的全部场景尚未度量。下表给出每个场景度量的前提，以及度量结果会触发复核的风险或技术债；与风险和技术债无直接对应的场景记为"—"。
-
-| 场景 | 度量的前提 | 相关的风险与技术债 |
-|------|-----------|------------------|
-| QS-01 | 前端可用 | RISK-03、RISK-04 |
-| QS-02 | 类型映射与生成器可用 | RISK-05、RISK-07、DEBT-01 |
-| QS-03 | 输出链路完整 | — |
-| QS-04 | 诊断与恢复路径可用 | RISK-03、RISK-04 |
-| QS-05 | Text Sanitizer 可用 | — |
-| QS-06 | 前后端并行可用 | RISK-08 |
-| QS-07 | 中间表示缓存可用 | RISK-08 |
-| QS-08 | npm 包与预编译后端可用 | RISK-09 |
-| QS-09 | 中间表示携带源位置 | RISK-04 |
-| QS-10 | 映射计划接口稳定 | — |
+| 场景 | 复核点 | 关联风险与技术债 |
+|------|--------|------------------|
+| QS-01 | 公开 Kit 与依赖闭包是否匹配目标 SDK | RISK-02、RISK-03、RISK-10 |
+| QS-02 | 生成绑定是否以独立的 C++14 公开头编译并链接 | RISK-05、RISK-06、RISK-07、RISK-09、DEBT-03 |
+| QS-03 | 生成物及清单的可复现性 | RISK-04 |
+| QS-04 | 未支持语法和版本错误能否定位 | RISK-03、RISK-04、RISK-05、DEBT-01、DEBT-02 |
+| QS-05 | 声明文本是否正确转义 | — |
+| QS-06 | 单 Kit 生成耗时 | RISK-08 |
+| QS-07 | 增量产物与全量生成是否一致 | RISK-04、RISK-08 |
+| QS-08 | 同范围手写胶水的剩余量、调用一致性与生命周期 | RISK-01、RISK-02、RISK-06、RISK-09、RISK-10、DEBT-01、DEBT-03 |
+| QS-09 | 诊断能否追溯到声明级位置 | RISK-04、RISK-07 |
+| QS-10 | 共享前端升级是否影响既有后端 | RISK-03、RISK-04 |
+| QS-11 | 生成绑定与 ArkTS 直调的运行时对照 | RISK-01、RISK-06、RISK-08 |

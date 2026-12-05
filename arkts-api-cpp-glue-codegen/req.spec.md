@@ -36,5 +36,5 @@ https://github.com/MSiccDev/arc42-toolkit   首先安装该仓库相关的skill�
 | 首期输入的声明文件范围 | 未答复 | 以 `openharmony/ets/api` 全量目录为量级参照，HMS API 为同一语法的扩展；ArkUI `struct` 声明不生成 | `docs/03-context-and-scope.md` 第 3.3 节，ADR-009 |
 | 质量目标及其量化场景 | 未答复 | 5 项质量目标、10 个场景，数值为草案 | `docs/10-quality-requirements.md` |
 | arc42 详细程度（LEAN / ESSENTIAL / THOROUGH） | 未答复 | ESSENTIAL，另对 3 个构建块给出 Level 2 | `docs/README.md` |
-| 工具名称 | 未答复 | 以工作名 ArkGlue 指代 | ADR-011 |
+| 工具名称 | 未答复 | 以工作名 HLE 指代 | ADR-011 |
 | 异步接口在 C++ 侧的形式；对象接口的表示 | 未答复 | 异步接口为回调；同步接口的错误以 `ark::Expected<T>` 返回；对象分为数据结构体与对象句柄包装类 | ADR-005、ADR-006、ADR-013 |

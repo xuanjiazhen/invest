@@ -1,42 +1,44 @@
 @startuml
 !include <C4/C4_Deployment.puml>
-title 部署视图：开发与持续集成节点
+title 部署视图 · 开发环境与持续集成
 
-Deployment_Node(dev, "开发机与持续集成节点", "Windows、macOS 或 Linux", "参考机器为 8 物理核") {
-
-    Deployment_Node(node, "Node.js 进程", "Node.js 20 及以上") {
-        Container(cli, "Command-Line Driver", "Node.js", "主线程，每次运行 1 个")
-        Container(fe, "Declaration Front-End", "TypeScript 4.9.5", "工作线程池")
-        Container(report, "Report Generator", "Node.js", "主线程")
+Deployment_Node(dev, "开发环境与 CI", "构建期") {
+    Deployment_Node(hle, "HLE CLI", "构建主机进程") {
+        Container(cli, "Command-Line Driver", "现有 HLE 入口", "接收 C++ 目标参数")
+        Container(report, "Report Generator", "", "支持清单和诊断")
     }
 
-    Deployment_Node(native, "后端原生进程", "C++14") {
-        Container(linker, "Corpus Linker", "C++14", "")
-        Container(mapper, "Type Mapper", "C++14", "")
-        Container(gen, "Code Generator", "C++14", "按模块并行")
+    Deployment_Node(node, "共享声明解析", "Node.js") {
+        Container(fe, "HLE Declaration Front-End", "analysis.js + IR Adapter", "复用 AST 与逐文件 JSON")
     }
 
-    Deployment_Node(sdk, "HarmonyOS SDK 目录", "文件系统") {
-        Container(dts, "声明文件", ".d.ts 与 .d.ets", "只读")
-        Container(ts, "TypeScript 编译器", "typescript 4.9.5", "由前端加载")
+    Deployment_Node(native, "C++ 生成后端", "C++14 进程") {
+        Container(linker, "Corpus Linker", "C++ 生成目标", "解析 Kit 导出和依赖")
+        Container(mapper, "Type Mapper", "C++ 生成目标", "生成 C++14 映射计划")
+        Container(gen, "Code Generator", "C++ 生成目标", "输出绑定和集成配置")
     }
 
-    Deployment_Node(out, "输出目录", "文件系统") {
-        Container(files, "生成物与报告", "C++、CMake、JSON", "")
+    Deployment_Node(input, "构建输入", "文件系统") {
+        Container(dts, "HarmonyOS SDK 声明", ".d.ts 与 .d.ets", "")
+        Container(ts, "TypeScript 编译器", "HLE 依赖", "")
+    }
+
+    Deployment_Node(out, "工程指定输出目录", "文件系统") {
+        Container(files, "C++ 绑定与构建清单", "C++14 与 CMake", "")
+        Container(reports, "支持清单与诊断", "JSON", "")
     }
 }
 
-System_Ext(npm, "npm 仓库", "分发工具包")
-
-Rel(npm, cli, "安装")
-Rel(cli, fe, "文件任务")
+Rel(cli, fe, "提交声明任务")
 Rel(fe, dts, "读取", "IF-01")
-Rel(fe, ts, "加载", "IF-05")
-Rel(cli, linker, "启动", "子进程")
-Rel(linker, mapper, "")
-Rel(mapper, gen, "")
+Rel(fe, ts, "复用 AST", "IF-05")
+Rel(cli, linker, "启动后端")
+Rel(fe, linker, "版本化 IR")
+Rel(linker, mapper, "链接结果")
+Rel(mapper, gen, "映射计划")
 Rel(gen, files, "写出", "IF-03")
-Rel(report, files, "写出", "IF-04")
+Rel(cli, report, "汇总")
+Rel(report, reports, "写出", "IF-04")
 
 SHOW_LEGEND()
 @enduml

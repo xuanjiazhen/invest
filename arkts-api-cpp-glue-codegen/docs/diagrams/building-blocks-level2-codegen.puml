@@ -1,32 +1,34 @@
 @startuml
 !include <C4/C4_Component.puml>
-title 构建块视图 Level 2 — Code Generator
+title 构建块视图 Level 2 · Code Generator
 
 Container_Boundary(gen, "Code Generator（backend/codegen/）") {
-    Component(header, "Header Emitter", "C++14", "公共头文件：命名空间、枚举、数据结构体、对象句柄包装类、函数声明")
-    Component(impl, "Impl Emitter", "C++14", "实现文件：参数转换、方法调用、结果转换")
-    Component(cabi, "C ABI Emitter", "C", "C 接口头文件与 extern C 包装函数（可选）")
-    Component(build, "Build Emitter", "CMake 与 GN", "构建描述；复制运行时支撑库源码")
-    Component(manifest, "Manifest Emitter", "JSON", "每个模块的元数据清单")
-    Component(san, "Text Sanitizer", "C++14", "注释、字符串字面量与标识符的转义；供各输出组件共用")
+    Component(header, "Header Emitter", "C++14", "公开函数、类型与代理")
+    Component(impl, "Impl Emitter", "私有 C++14", "委托运行库执行调用与转换")
+    Component(host, "Host Emitter", "ArkTS 与 C++", "SDK 注册和启动接入")
+    Component(build, "Build Emitter", "CMake", "接入公开头和私有实现")
+    Component(manifest, "Manifest Emitter", "JSON", "签名、权限与生成状态")
+    Component(san, "Text Sanitizer", "生成期", "转义名称、注释和字面量")
 }
 
-Container_Ext(plan, "映射计划", "进程内数据结构", "由 Type Mapper 产出")
-Container_Ext(out, "输出目录", "文件系统", "生成物")
+Container_Ext(plan, "映射计划", "Type Mapper", "类型与运行契约")
+Container_Ext(pub, "公开 C++ 头", "C++14", "供业务包含")
+Container_Ext(out, "宿主构建输入", "生成目录", "私有实现、注册、CMake 与清单")
 
 Rel(plan, header, "读取")
 Rel(plan, impl, "读取")
-Rel(plan, cabi, "读取")
+Rel(plan, host, "读取")
 Rel(plan, manifest, "读取")
+Rel(header, san, "使用")
 Rel(impl, san, "调用")
-Rel(cabi, san, "调用")
+Rel(host, san, "调用")
 Rel(manifest, san, "调用")
 Rel(build, san, "调用")
-Rel_Back(out, header, "写出", "IF-03")
-Rel_Back(out, impl, "写出", "IF-03")
-Rel_Back(out, cabi, "写出", "IF-08")
-Rel_Back(out, build, "写出", "IF-03")
-Rel_Back(out, manifest, "写出", "IF-03")
+Rel(header, pub, "交付调用声明", "IF-03 与 IF-08")
+Rel(impl, out, "写出", "IF-03")
+Rel(host, out, "写出", "IF-03")
+Rel(build, out, "写出", "IF-03")
+Rel(manifest, out, "写出", "IF-03")
 
 SHOW_LEGEND()
 @enduml

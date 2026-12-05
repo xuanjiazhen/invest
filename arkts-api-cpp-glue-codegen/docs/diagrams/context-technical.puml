@@ -1,29 +1,35 @@
 @startuml
 !include <C4/C4_Container.puml>
-title ArkGlue 技术上下文
+title HLE 技术上下文
 
-Person(cppdev, "C++ 开发者", "运行生成工具，编译并链接生成物")
+Person(cppdev, "C++ 开发者", "配置 Kit，包含公开 C++ 头")
 
-System_Boundary(tool, "ArkGlue 生成工具") {
-    Container(cli, "命令行入口", "Node.js 20", "解析参数、调度前端与后端、决定退出码、输出报告")
-    Container(frontend, "前端", "Node.js 工作线程", "把每个声明文件解析为中间表示")
-    Container(backend, "后端", "C++14 原生进程", "建立符号表、产出映射计划、生成 C++ 代码")
+System_Boundary(tool, "HLE 构建期") {
+    Container(cli, "Command-Line Driver", "hle", "选择 C++ 目标并调度")
+    Container(frontend, "HLE Declaration Front-End", "TypeScript AST 与 JSON", "复用声明解析与逐文件中间表示")
+    Container(backend, "C++ 生成后端", "版本化 JSON", "解析 Kit、映射和出码")
 }
 
-System_Ext(sdk, "HarmonyOS SDK", "openharmony/ets/api 下的 .d.ts 与 .d.ets")
-System_Ext(ts, "TypeScript 编译器", "SDK 的 ets-loader 自带，版本 4.9.5")
-System_Ext(host, "宿主应用", "目标设备上：生成物、运行时支撑库、libace_napi.z.so")
-System_Ext(arkts, "ArkTS 系统模块", "@ohos.* 与 @system.*")
+System_Ext(sdk, "HarmonyOS SDK", "Kit、.d.ts 与 .d.ets")
+System_Ext(ts, "TypeScript 解析器", "与目标 SDK 匹配")
+System_Boundary(host, "ArkTS 宿主应用") {
+    Container(binding, "生成 C++ 绑定", "C++14", "类型化公开接口")
+    Container(rt, "Runtime Support Library", "私有实现", "持有会话并访问 SDK")
+}
+System_Ext(napi, "SDK Node-API", "目标设备平台库")
+System_Ext(arkts, "ArkTS SDK 模块", "公开运行接口")
 
 Rel(sdk, frontend, "读取声明文件", "IF-01")
-Rel(cppdev, cli, "命令行", "IF-02")
-Rel(cli, cppdev, "退出码", "IF-02")
-Rel(cli, frontend, "按文件分配任务", "线程消息")
-Rel(frontend, ts, "创建语法程序、求枚举常量", "IF-05")
-Rel(cli, backend, "以任务文件启动一次", "子进程")
-Rel(backend, cppdev, "生成物", "IF-03")
-Rel(cli, cppdev, "诊断与度量报告", "IF-04")
-Rel(host, arkts, "运行期调用", "IF-06 与 IF-07")
+Rel(cppdev, cli, "HLE 配置", "IF-02")
+Rel(cli, cppdev, "诊断与度量", "IF-04")
+Rel(cli, frontend, "调度共享解析")
+Rel(frontend, ts, "AST、诊断与语义", "IF-05")
+Rel(frontend, backend, "规范化中间表示")
+Rel(backend, binding, "交付生成物", "IF-03")
+Rel(cppdev, binding, "C++ 业务调用", "IF-08")
+Rel(binding, rt, "调用支撑库")
+Rel(rt, napi, "私有平台调用", "IF-06")
+Rel(rt, arkts, "SDK 请求与回调", "IF-07")
 
 SHOW_LEGEND()
 @enduml

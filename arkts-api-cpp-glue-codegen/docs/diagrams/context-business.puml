@@ -1,22 +1,22 @@
 @startuml
 !include <C4/C4_Context.puml>
-title ArkGlue 业务上下文
+title HLE 业务上下文
 
-Person(cppdev, "C++ 开发者", "在应用的 C++ 代码中调用 ArkTS API")
-Person(ci, "持续集成", "在 SDK 更新后重新生成并与基线比对")
+Person(cppdev, "C++ 开发者", "在应用中包含 C++ 头并调用绑定")
+Person(ci, "持续集成", "生成、构建和验证绑定")
 
-System(arkglue, "ArkGlue 生成工具", "读取 ArkTS 接口声明文件，生成供 C++ 调用 ArkTS API 的胶水代码")
+System(hle, "HLE · C++ 绑定", "按目标 SDK 与 Kit 生成 C++ 绑定")
 
-System_Ext(sdk, "HarmonyOS SDK", "提供声明文件 .d.ts 与 .d.ets")
-System_Ext(cabi, "C 接口使用方", "经 C 接口头文件复用胶水层，如仓颉的 foreign 绑定生成器")
+System_Ext(sdk, "HarmonyOS SDK", "公开 Kit 与声明")
+System_Ext(host, "宿主工程", "已有 ArkTS 入口")
 
-Rel(sdk, arkglue, "声明文件", "IF-01")
-Rel(cppdev, arkglue, "运行命令，指定输入与输出", "IF-02")
-Rel(ci, arkglue, "运行命令，指定输入与输出", "IF-02")
-Rel(arkglue, cppdev, "生成的代码与运行时支撑库", "IF-03")
-Rel(arkglue, cppdev, "诊断与度量报告", "IF-04")
-Rel(arkglue, ci, "诊断与度量报告", "IF-04")
-Rel(arkglue, cabi, "C 接口头文件（可选输出）", "IF-08")
+Rel(sdk, hle, "声明与 Kit 导出", "IF-01")
+Rel(cppdev, hle, "选择目标、SDK 与 Kit", "IF-02")
+Rel(ci, hle, "构建触发", "IF-02")
+Rel(hle, host, "交付绑定与构建产物", "IF-03")
+Rel(hle, cppdev, "支持清单与诊断", "IF-04")
+Rel(hle, ci, "诊断与度量", "IF-04")
+Rel(cppdev, host, "业务 C++ 调用生成绑定", "IF-08")
 
 SHOW_LEGEND()
 @enduml

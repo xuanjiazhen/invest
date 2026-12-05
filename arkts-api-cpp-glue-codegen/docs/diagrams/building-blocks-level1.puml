@@ -1,41 +1,46 @@
 @startuml
 !include <C4/C4_Component.puml>
-title 构建块视图 Level 1 — ArkGlue
+title 构建块视图 Level 1 — HLE
 
-Person(cppdev, "C++ 开发者", "")
+Person(cppdev, "C++ 开发者", "选择 Kit，直接调用生成绑定")
 
-Container_Boundary(node, "Node.js 进程") {
-    Component(cli, "Command-Line Driver", "cli/", "解析参数、发现文件、调度各阶段、决定退出码")
-    Component(fe, "Declaration Front-End", "frontend/", "把每个声明文件解析为中间表示")
-    Component(report, "Report Generator", "cli/report/", "汇总诊断与度量，输出摘要与 JSON 报告")
+Container_Boundary(shared, "HLE 与构建期接入") {
+    Component(cli, "Command-Line Driver", "hle", "选择 C++ 目标，调度共享前端")
+    Component(fe, "HLE Declaration Front-End", "TypeScript 与 JSON", "复用 AST、逐文件 IR 与 C++ 适配")
+    Component(report, "Report Generator", "文本与 JSON", "输出支持清单、诊断与度量")
 }
 
-Container_Boundary(native, "后端原生进程") {
-    Component(linker, "Corpus Linker", "backend/linker/", "建立符号表、依赖图与导出可达性")
-    Component(mapper, "Type Mapper", "backend/typemap/", "为每条声明决定 C++ 表示，产出映射计划")
-    Component(gen, "Code Generator", "backend/codegen/", "输出 C++ 源码、构建描述与元数据清单")
+Container_Boundary(cpp, "C++ 生成后端") {
+    Component(linker, "Corpus Linker", "版本化 JSON", "解析 Kit 导出、符号与依赖")
+    Component(mapper, "Type Mapper", "映射计划", "确定类型、转换与所有权")
+    Component(gen, "Code Generator", "C++14 与 CMake", "生成公开头、私有实现和宿主注册")
 }
 
-Container_Boundary(device, "目标设备：宿主应用进程") {
-    Component(rt, "Runtime Support Library", "runtime/", "封装 Node-API：线程调度、模块加载、值转换、回调、错误映射")
+Container_Boundary(device, "宿主应用进程") {
+    Container(binding, "生成 C++ 绑定", "C++14", "C++ 业务接口")
+    Component(rt, "Runtime Support Library", "私有实现", "会话、调度、转换和错误")
 }
 
-System_Ext(sdk, "HarmonyOS SDK", ".d.ts 与 .d.ets")
-System_Ext(ts, "TypeScript 编译器", "4.9.5")
+System_Ext(sdk, "HarmonyOS SDK", "Kit 与声明文件")
+System_Ext(ts, "TypeScript 解析器", "与目标 SDK 匹配")
+System_Ext(napi, "SDK Node-API", "目标设备平台库")
+System_Ext(arkts, "ArkTS SDK 模块", "公开运行接口")
 
-Rel(cppdev, cli, "命令行", "IF-02")
+Rel(cppdev, cli, "选择 Kit", "IF-02")
 Rel(sdk, cli, "发现输入文件", "IF-01")
 Rel(sdk, fe, "读取文件", "IF-01")
-Rel(cli, fe, "文件任务", "线程消息")
-Rel(fe, ts, "语法树与枚举常量", "IF-05")
-Rel(fe, cli, "中间表示与诊断", "文件")
-Rel(cli, linker, "启动后端，传递任务文件", "子进程")
+Rel(cli, fe, "调度解析")
+Rel(fe, ts, "AST 与诊断", "IF-05")
+Rel(fe, linker, "规范化中间表示")
 Rel(linker, mapper, "链接结果")
 Rel(mapper, gen, "映射计划")
-Rel(gen, cli, "生成物", "IF-03")
-Rel(cli, report, "前端与后端的诊断")
-Rel(report, cppdev, "诊断与度量报告", "IF-04")
-Rel(gen, rt, "生成代码在运行期依赖", "C++ 头文件")
+Rel(cli, report, "阶段诊断与度量")
+Rel(report, cppdev, "报告", "IF-04")
+Rel(gen, binding, "交付构建产物", "IF-03")
+Rel(cppdev, binding, "直接调用", "IF-08")
+Rel(binding, rt, "调用支撑库")
+Rel(rt, napi, "私有平台调用", "IF-06")
+Rel(rt, arkts, "SDK 请求与回调", "IF-07")
 
 SHOW_LEGEND()
 @enduml

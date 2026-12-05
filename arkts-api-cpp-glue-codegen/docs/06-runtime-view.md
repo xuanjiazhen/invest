@@ -2,183 +2,195 @@
 
 ## 概述
 
-本文档记录 5 个场景。前 2 个描述工具自身的运行：全量生成是主路径，含不支持语法的输入是恢复路径。后 3 个描述生成物在设备上的运行：同步调用展示线程模型，异步调用展示 Promise 与回调的处理，事件订阅展示成对接口的处理。全量生成场景直接体现 `#efficient` 与 `#reliable` 两个质量目标。
+6.1 和 6.2 描述 HLE 的 C++ 生成目标。6.3 至 6.5 描述鸿蒙 PC 应用使用生成绑定进行同步调用、异步调用和事件订阅。宿主集成在已有 ArkTS 环境就绪后创建会话，业务 C++ 代码通过生成的公开头和 `hle::Session&` 调用 API。
 
 ---
 
 ## 6.1 全量生成
 
-**Purpose:** 展示 7 个构建块在一次完整运行中的协作顺序与并行位置。
+**Purpose:** 为本次配置的 Kit 生成一组完整、可编译的绑定产物。
 
-**Trigger:** C++ 开发者或 CI 运行命令行，输入目录指向 SDK 的 `openharmony/ets/api`。
+**Trigger:** 开发者或 CI 为 HLE 选择 C++ 目标，提供目标 SDK、Kit 和输出配置（IF-02）。
 
-**Participants:** Command-Line Driver、Declaration Front-End、Corpus Linker、Type Mapper、Code Generator、Report Generator；外部：C++ 开发者、HarmonyOS SDK。
+**Participants:** Command-Line Driver、HLE Declaration Front-End、Corpus Linker、Type Mapper、Code Generator、Report Generator。
 
-**Quality goal illustrated:** `#efficient`（全量不超过 10 秒）、`#reliable`（输出确定）
-
-### 时序
+**Quality goal illustrated:** `#efficient` 单 Kit 生成耗时、`#reliable` 输出可重复。
 
 ![运行场景：全量生成](diagrams/runtime-generate-all.svg)
 
-源文件：[`diagrams/runtime-generate-all.puml`](diagrams/runtime-generate-all.puml)
+图源：[PlantUML](diagrams/runtime-generate-all.puml)
 
-Steps:
-1. C++ 开发者运行命令，给出输入目录、输出目录与选项（IF-02）。
-2. Command-Line Driver 递归发现 `.d.ts`、`.d.ets` 文件并按路径排序（IF-01），创建输出目录结构。
-3. Command-Line Driver 启动工作线程池，把文件依次分给 Declaration Front-End。
-4. Declaration Front-End 为每个文件创建语法程序并遍历（IF-05），写出中间表示文件与诊断；文件之间互不等待。
-5. Command-Line Driver 收齐文件清单后，以任务文件启动后端进程一次。
-6. Corpus Linker 读入全部中间表示，建立符号表与依赖图。
-7. Type Mapper 产出映射计划。
-8. Code Generator 按模块并行输出 C++ 文件、构建描述与清单（IF-03；IF-08 为可选），并写出后端诊断。
-9. Report Generator 汇总前端与后端的诊断和度量，写出报告并打印摘要（IF-04）。
-10. Command-Line Driver 按是否存在降级决定退出码（IF-02）。
+1. Command-Line Driver 根据配置定位目标 SDK 的 Kit 声明及相关声明文件（IF-01）。
+2. HLE Declaration Front-End 通过同一 TypeScript AST 提取共享声明和 C++ 所需元数据（IF-05）。现有解析器输出含 S 表达式的逐文件 JSON，IR Adapter 将该数据和补充元数据转成带版本的规范化 JSON。
+3. Corpus Linker 核对 IR 版本，解析跨文件类型和重导出，确定在所选 Kit 下可达的公开签名。
+4. Type Mapper 按签名确定 C++ 类型、重载和运行适配规则。对语义不足或无安全映射的签名保留诊断。
+5. Code Generator 写出 C++14 公开头、私有实现、构建描述、生成的宿主注册代码和支撑库接入产物（IF-03）。
+6. Report Generator 汇总诊断、各签名处置状态及分段耗时。Command-Line Driver 根据配置返回状态（IF-02、IF-04）。
 
-### 错误处理
-
-| Step | Failure | System Response |
-|------|---------|-----------------|
-| 2 | 输入目录不存在或不含声明文件 | 退出码 1，报告写明原因 |
-| 4 | 单个文件解析失败 | 该文件带诊断进入后续阶段，其余文件不受影响（见 6.2） |
-| 5 | 后端进程无法启动 | 退出码 1；前端产物保留，便于定位 |
-| 6–8 | 单个模块生成失败 | 记录诊断，跳过该模块，其余模块照常输出 |
-| 9 | 报告写入失败 | 退出码 1，生成物保留 |
+| 故障 | 处理 |
+| --- | --- |
+| SDK 或 Kit 配置无效 | 返回配置错误，定位缺失项。 |
+| 规范化 IR 版本不兼容 | 在生成前终止 C++ 目标并报告前端、后端和格式版本。 |
+| 个别声明、模块或其依赖不可映射 | 暂停受影响入口的生成，独立的可生成签名继续输出。 |
 
 ---
 
-## 6.2 含不支持语法的输入
+## 6.2 部分签名不可生成
 
-**Purpose:** 展示输入无法完整解析时系统如何既不中断整体、又不掩盖问题。
+**Purpose:** 展示声明解析、类型序列化或 C++ 映射存在缺口时的隔离范围。
 
-**Trigger:** 输入中含 TypeScript 4.9.5 解析器不接受的 `.d.ets` 文件（本机 SDK 的 `@ohos.annotation.d.ets`）。
+**Trigger:** 目标 SDK 声明无法构造可靠的 AST，或 HLE 已取得 AST 但现有序列化规则缺少该类型节点的表示，或已完整表示的声明缺少 C++ 映射。
 
-**Participants:** Declaration Front-End、Command-Line Driver、Report Generator；外部：CI。
+**Participants:** HLE Declaration Front-End、Corpus Linker、Type Mapper、Code Generator、Report Generator、Command-Line Driver。
 
-**Quality goal illustrated:** `#reliable`
+**Quality goal illustrated:** `#reliable` 输入故障隔离与 `#usable` 诊断定位。
 
-### 时序
+![运行场景：部分签名不可生成](diagrams/runtime-degrade-unsupported.svg)
 
-![运行场景：含不支持语法的输入](diagrams/runtime-degrade-unsupported.svg)
+图源：[PlantUML](diagrams/runtime-degrade-unsupported.puml)
 
-源文件：[`diagrams/runtime-degrade-unsupported.puml`](diagrams/runtime-degrade-unsupported.puml)
-
-Steps:
-1. Declaration Front-End 在创建语法程序时收到 6 条语法诊断，带行、列与错误文本。
-2. Program Loader 把语法诊断写入该文件的中间表示，继续遍历可解析的声明。
-3. Command-Line Driver 把该文件与其余文件一并交给后端，不做特殊分支。
-4. 后端照常为可解析的声明生成代码，并输出后端诊断（降级条目）。
-5. Report Generator 在报告中列出每条诊断的 `文件(行,列)`、严重级别与代码，并统计各文件的生成、降级、跳过数量（IF-04）。
-6. 严格模式下 Command-Line Driver 返回退出码 3；默认模式返回 0 并在摘要中标注存在降级（IF-02）。
-
-### 错误处理
-
-| Step | Failure | System Response |
-|------|---------|-----------------|
-| 1 | 文件不是合法 UTF-8 或无法读取 | 退出码 2；该文件记为输入错误，不进入后端 |
-| 1 | 语法诊断数量超过阈值 | 该文件记为跳过并给出诊断，其余文件照常 |
-| 4 | 某声明的类型无法映射 | 降级为 `ark::Value` 并登记，不跳过整个模块 |
+1. HLE Declaration Front-End 记录解析诊断或无法序列化的节点。含缺口的 IR 保留源位置，缺失的类型结构须从原 AST 补齐。IR Adapter 标记无法确认的声明和导入导出边。
+2. Corpus Linker 将不可解析项的影响传递到依赖它的公开签名，保留其余已解析的可达签名。
+3. Type Mapper 标注映射缺口。Code Generator 只为已确认的签名生成可调用入口。
+4. Report Generator 列出 Kit、签名、文件行列、失败阶段与原因（IF-04）。Command-Line Driver 按 [§8.4](08-crosscutting-concepts.md#84-错误处理与容错) 返回状态（IF-02）。
 
 ---
 
 ## 6.3 运行期同步调用
 
-**Purpose:** 展示生成代码、Runtime Support Library 与 Node-API 在非环境线程上的一次同步调用。
+**Purpose:** 展示业务代码通过生成的类型化 C++ 声明直接调用 SDK。
 
-**Trigger:** 宿主应用的某个 C++ 工作线程调用生成函数，例如无返回值的日志输出接口。
+**Trigger:** 应用的 C++ 入口收到宿主集成提供的有效会话，并在会话所属线程调用绑定（IF-08）。
 
-**Participants:** Runtime Support Library（Env & Dispatcher、Module Loader、Value & Conversion、Error Mapping）；外部：C++ 开发者的宿主应用、Node-API 运行时库、ArkTS 系统模块。
+**Participants:** 应用 C++ 代码、生成绑定、Runtime Support Library、宿主集成和 ArkTS SDK。
 
-**Quality goal illustrated:** none
+```cpp
+#include <hle/arkts.h>
+#include <cstdint>
+#include <string>
+#include <vector>
 
-### 时序
+hle::Result<std::vector<std::uint8_t>> DecodeUuid(hle::Session& session, const std::string& uuid)
+{
+    return hle::ArkTS::util::parseUUID(session, uuid);
+}
+```
 
 ![运行场景：同步调用](diagrams/runtime-sync-call.svg)
 
-源文件：[`diagrams/runtime-sync-call.puml`](diagrams/runtime-sync-call.puml)
+图源：[PlantUML](diagrams/runtime-sync-call.puml)
 
-Steps:
-1. 宿主应用的工作线程调用生成函数。
-2. 生成函数向 Module Loader 请求模块对象；首次访问时 Module Loader 在环境线程加载模块并以 `napi_ref` 缓存（IF-06）。
-3. Env & Dispatcher 判断当前线程不是环境线程，把"执行调用"任务投递到环境线程，工作线程等待结果。
-4. 环境线程打开句柄作用域，Value & Conversion 把 C++ 实参转成 `napi_value`。
-5. 环境线程经 Node-API 调用模块上的方法（IF-06、IF-07）。
-6. ArkTS 模块执行：正常返回则把结果值转换为 C++ 类型；抛出异常则 Error Mapping 读取 `code` 与 `message`，清除待决异常，构造 `ArkError`。
-7. 环境线程关闭句柄作用域，把结果交回工作线程。
-
-### 错误处理
-
-| Step | Failure | System Response |
-|------|---------|-----------------|
-| 2 | 模块加载返回 `napi_generic_failure` | 转为加载失败的 `ArkError`，本次与后续调用直接返回该错误 |
-| 3 | 环境线程的事件循环未运行 | 调用挂起；初始化文档要求宿主保证事件循环运行（独立运行时由 Standalone Runtime 负责） |
-| 5 | 调用返回待决异常状态 | Error Mapping 转为 `ArkError`；生成函数以返回值或异常形式交给调用方（见 8.4） |
-| 5 | 参数类型不匹配被 ArkTS 拒绝（错误码 401） | 同上，`ArkError.code` 为 401 |
+1. 生成绑定按签名使用所属会话。Runtime Support Library 校验线程和会话状态，从注册表取到实际 SDK 导出。
+2. 运行库在有效作用域内完成参数封送及 SDK 调用（IF-06、IF-07）。
+3. C++ 调用方获得自有字节结果或 `hle::Error`。SDK 异常中的业务码和消息由运行库提取。
+4. 工作线程通过显式的 C++ Dispatcher 提交受支持的请求。普通同步入口遇到线程不符时返回 `WrongThread`。
 
 ---
 
 ## 6.4 运行期异步调用
 
-**Purpose:** 展示返回 Promise 的 API 与 `AsyncCallback` 形态的 API 如何统一为 C++ 回调。
-
-**Trigger:** 宿主应用调用一个返回 `Promise<T>` 的生成函数，并传入 C++ 回调。
-
-**Participants:** Runtime Support Library（Env & Dispatcher、Async Bridge、Value & Conversion、Error Mapping）；外部：宿主应用、ArkTS 系统模块。
-
-**Quality goal illustrated:** none
-
-### 时序
+ArkTS 签名返回 `Promise<T>` 时，C++ 绑定直接返回 `hle::Promise<MappedT>`。应用通过 `then()` 处理成功值，通过 `catchError()` 处理拒绝。使用 `catchError` 是因为 `catch` 是 C++ 关键字。
 
 ![运行场景：异步调用](diagrams/runtime-async-call.svg)
 
-源文件：[`diagrams/runtime-async-call.puml`](diagrams/runtime-async-call.puml)
+图源：[PlantUML](diagrams/runtime-async-call.puml)
 
-Steps:
-1. 宿主应用在任意线程调用生成函数，最后一个参数是 C++ 回调。
-2. Env & Dispatcher 把发起调用的任务投递到环境线程；投递成功后调用立即返回，不等待 API 完成。投递失败（如运行时环境已失效）时，在调用方线程直接以错误调用回调。
-3. 环境线程上，Async Bridge 用 Node-API 创建 onResolve 与 onReject 两个回调函数（IF-06）。
-4. 生成代码调用模块方法得到 Promise，再调用其 `then(onResolve, onReject)`（IF-07）。
-5. 事件循环推进，ArkTS 侧 resolve：onResolve 在环境线程执行，结果转换为 C++ 类型（接口与类转为对象句柄），随后调用 C++ 回调。
-6. ArkTS 侧 reject：onReject 在环境线程执行，Error Mapping 构造 `ArkError`，C++ 回调收到错误。
-7. `AsyncCallback<T>` 形态的 API 走同一入口：Async Bridge 只创建一个回调函数，按首参是否为空分别走 resolve 或 reject 分支。
+1. 应用在会话线程调用生成绑定（IF-08），取得 C++ Promise。会话校验、发起调用或 SDK 同步异常导致的失败也以 Promise 拒绝交付。
+2. 运行时支撑库在内部关联 ArkTS Promise（IF-06、IF-07），将完成值转换为 C++ 类型，将拒绝原因转换为 `hle::Error`。
+3. 运行库发布首个终态。成功和拒绝处理均在会话线程排队，包括 Promise 已结算后登记的回调。SDK 的后续通知只用于内部清理。
+4. 关闭会话时，未结算的 Promise 以 `Closed` 拒绝并唤醒等待线程。会话关闭后停止执行业务回调。[Promise 契约](08-crosscutting-concepts.md#821-promise-契约)
 
-### 错误处理
+### 6.4.1 对照调用示例
 
-| Step | Failure | System Response |
-|------|---------|-----------------|
-| 4 | ArkTS 在返回 Promise 之前同步抛出异常（通常为 401 参数错误） | Error Mapping 构造 `ArkError`，经回调交付；回调仍然只触发一次 |
-| 5、6 | C++ 回调抛出异常 | 在回调边界捕获并记录日志，不向 ArkTS 侧传播 |
-| 5、6 | 回调触发时环境已销毁 | Async Bridge 丢弃该次回调并记录日志 |
+示例使用 `@kit.CoreFileKit` 的 `fileIo.readText(filePath: string, options?: ReadTextOptions): Promise<string>`。这里传入应用有权限读取的沙箱文件路径，省略 `options`。[SDK 声明](https://github.com/openharmony/interface_sdk-js/blob/master/api/%40ohos.file.fs.d.ts)
+
+**ArkTS**
+
+```typescript
+import { BusinessError } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
+
+function printText(filePath: string): void {
+  fileIo.readText(filePath)
+    .then((text: string) => { console.info(text); })
+    .catch((error: BusinessError) => { console.error(error.message); });
+}
+```
+
+**C++14**
+
+生成的 `<hle/corefilekit.h>` 提供 `hle::CoreFileKit::fileIo::readText(session, filePath)`，返回 `hle::Promise<std::string>`。原 SDK 回调重载的 C++ 签名仍带类型化回调参数，可与省略选项或传入 `ReadTextOptions` 的 Promise 重载区分，因此两者沿用 `readText`。会话由宿主启动接入提供。
+
+```cpp
+#include <hle/corefilekit.h>
+
+#include <iostream>
+#include <string>
+
+void PrintText(hle::Session& session, const std::string& filePath)
+{
+    hle::CoreFileKit::fileIo::readText(session, filePath)
+        .then([](const std::string& text) {
+            std::cout << text << '\n';
+        })
+        .catchError([](const hle::Error& error) {
+            std::cerr << error.message << '\n';
+        });
+}
+```
+
+这里成功回调返回 `void`，所以 `then()` 返回 `hle::Promise<void>`。SDK 拒绝或成功回调抛出的 C++ 异常都会传到下游 `catchError()`。表达式结束后，运行库仍持有已登记的回调。
+
+### 6.4.2 工作线程阻塞等待
+
+需要在工作线程顺序处理结果时，可将同一个 `hle::Promise<std::string>` 按值传给工作线程，通过 `waitFor()` 直接得到 `hle::Result<std::string>`。下例由会话线程调用 `StartReadWorker`，宿主在回收线程调用 `JoinReadWorker`。
+
+```cpp
+#include <hle/corefilekit.h>
+
+#include <chrono>
+#include <iostream>
+#include <string>
+#include <thread>
+
+std::thread StartReadWorker(hle::Session& session, const std::string& filePath)
+{
+    auto pending = hle::CoreFileKit::fileIo::readText(session, filePath);
+    return std::thread([pending] {
+        const auto result = pending.waitFor(std::chrono::seconds(2));
+        if (!result) {
+            std::cerr << result.error().message << '\n';
+            return;
+        }
+        std::cout << result.value() << '\n';
+    });
+}
+
+void JoinReadWorker(std::thread& worker)
+{
+    if (worker.joinable()) {
+        worker.join();
+    }
+}
+```
+
+会话线程在等待期间继续处理 ArkTS 事件。会话线程调用 `waitFor()` 会立即收到 `WrongThread`。示例中 2 秒到期返回 `Timeout`，原 Promise 继续结算。由工作线程发起时，先通过 `hle::Dispatcher` 将 SDK 调用投递到会话线程。若选择 SDK 自有的同步版本，则直接调用 `fileIo.readTextSync` 的生成绑定。
 
 ---
 
 ## 6.5 事件订阅与注销
 
-**Purpose:** 展示成对出现的 `on` / `off` 接口在 C++ 侧的形态，以及订阅的登记与注销方式。
+**Purpose:** 展示业务端使用 C++ 回调和订阅句柄管理持续事件。
 
-**Trigger:** 宿主应用调用生成的事件订阅函数。
+**Trigger:** 应用按生成接口订阅事件。例：`@kit.BasicServicesKit` 的 `emitter.on<T>` 和 `off<T>` 接收字符串事件 ID 和 `Callback<GenericEventData<T>>`。仅在 `T` 已明确且具备映射时生成类型化订阅入口。
 
-**Participants:** Runtime Support Library（Env & Dispatcher、Async Bridge、Event Registry）；外部：宿主应用、ArkTS 系统模块。
-
-**Quality goal illustrated:** none
-
-### 时序
+**Participants:** 应用 C++ 代码、生成绑定、Runtime Support Library、ArkTS SDK。
 
 ![运行场景：事件订阅与注销](diagrams/runtime-event-subscription.svg)
 
-源文件：[`diagrams/runtime-event-subscription.puml`](diagrams/runtime-event-subscription.puml)
+图源：[PlantUML](diagrams/runtime-event-subscription.puml)
 
-Steps:
-1. 宿主应用调用生成的 `on_netAvailable(C++ 回调)`。事件名成为函数名的一部分（第 8.2 节）。
-2. Async Bridge 为该回调创建对应的 ArkTS 回调函数；Event Registry 登记这条订阅并生成登记句柄。
-3. 生成代码在环境线程调用 ArkTS 对象的 `on`，传入事件名 `'netAvailable'` 与该 ArkTS 回调（IF-07）；登记句柄返回给宿主应用。
-4. 事件发生时，ArkTS 回调在环境线程执行，参数转换为 C++ 类型后调用 C++ 回调。
-5. 宿主应用析构登记句柄，或调用 `off_netAvailable(登记句柄)`：Event Registry 移除登记，生成代码调用 ArkTS 的 `off` 并传入同一个 ArkTS 回调。
-6. 宿主应用调用不带参数的 `off_netAvailable()` 时，注销该事件的全部回调，对应的登记句柄随之失效。
-
-### 错误处理
-
-| Step | Failure | System Response |
-|------|---------|-----------------|
-| 3 | ArkTS 的 `on` 抛出异常 | `ArkError` 返回给调用方，登记被撤销 |
-| 4 | 回调执行中抛出异常 | 记录日志，事件循环继续运行 |
-| 5 | 登记句柄已经失效 | 不调用 ArkTS 的 `off`，按成功返回 |
+1. 应用传入事件标识和 C++ 回调（IF-08）。生成绑定按 SDK 契约注册，并返回 C++ 订阅句柄。
+2. 运行库保存注销所需的原始函数身份。事件到达时，运行库检查订阅与会话状态，转换载荷并交付 C++ 回调（IF-06、IF-07）。
+3. 应用注销或会话关闭时，运行库先使本地订阅失效，再按 SDK 契约注销原回调。迟到事件停止向业务交付。
+4. 注册或注销发生 SDK 错误时，运行库返回或记录可定位的 C++ 错误。已失效订阅的重复关闭按幂等处理。

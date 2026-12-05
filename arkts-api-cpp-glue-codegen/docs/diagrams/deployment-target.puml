@@ -1,30 +1,26 @@
 @startuml
 !include <C4/C4_Deployment.puml>
-title 部署视图：目标设备节点
+title 部署视图 · 鸿蒙 PC 应用进程
 
-Deployment_Node(device, "目标设备", "HarmonyOS", "系统 API 版本 12 及以上") {
-
-    Deployment_Node(app, "宿主应用进程", "应用进程") {
-        Container(host, "宿主应用的 C++ 代码", "C++", "调用生成接口")
-        Container(gen, "生成物", "C++14", "每个声明文件一个编译单元")
-        Container(rt, "Runtime Support Library", "C++14", "静态库或共享库，每个进程 1 份")
-        Container(env, "ArkTS 运行时环境", "主线程或 Worker 线程", "环境线程")
+Deployment_Node(pc, "鸿蒙 PC 或 PC 模拟器", "HarmonyOS") {
+    Deployment_Node(app, "应用进程", "目标 ABI") {
+        Container(host, "已有应用宿主", "ArkTS 入口及生成集成", "建立 Session 和 SDK 注册表")
+        Container(code, "C++ 业务代码", "C++14 源码", "调用生成的接口")
+        Container(binding, "生成的 C++ 绑定", "应用原生产物", "")
+        Container(rt, "Runtime Support Library", "私有实现", "处理类型转换和线程归属")
     }
 
-    Deployment_Node(sys, "系统共享库", "") {
-        Container(napi, "libace_napi.z.so", "Node-API", "")
-    }
-
-    Deployment_Node(mods, "系统模块", "") {
-        System_Ext(arkts, "ArkTS 系统模块", "@ohos.* 与 @system.*")
+    Deployment_Node(sys, "系统运行环境", "HarmonyOS SDK 与 Runtime") {
+        Container(napi, "HarmonyOS Node-API", "互操作接口", "")
+        Container(sdk, "ArkTS SDK 模块", "所选 Public API", "")
     }
 }
 
-Rel(host, gen, "调用")
-Rel(gen, rt, "调用")
-Rel(rt, napi, "全部 Node-API 调用", "IF-06")
-Rel(napi, env, "")
-Rel(env, arkts, "按模块名加载并调用", "IF-07")
+Rel(host, rt, "初始化和关闭 Session")
+Rel(code, binding, "导入、链接并调用", "IF-08")
+Rel(binding, rt, "委托桥接")
+Rel(rt, napi, "在宿主运行环境中调用", "IF-06")
+Rel(napi, sdk, "调用已注册 SDK 导出", "IF-07")
 
 SHOW_LEGEND()
 @enduml

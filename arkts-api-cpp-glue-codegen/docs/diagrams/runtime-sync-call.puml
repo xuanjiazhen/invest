@@ -1,32 +1,19 @@
 @startuml
 !include <C4/C4_Dynamic.puml>
-title 运行场景：运行期同步调用（调用方不在环境线程）
+title 运行场景 · 同步调用 parseUUID
 
-Container(thread, "宿主应用工作线程", "C++", "调用方")
-Container(gen, "生成代码", "C++14", "")
-Container(loader, "Module Loader", "runtime/", "")
-Container(dispatcher, "Env & Dispatcher", "runtime/", "")
-Container(value, "Value & Conversion", "runtime/", "")
-Container(error, "Error Mapping", "runtime/", "")
-Container(env, "环境线程", "ArkTS 运行时环境", "")
-System_Ext(napi, "Node-API 运行时库", "libace_napi.z.so")
-System_Ext(arkts, "ArkTS 系统模块", "")
+Person(dev, "C++ 业务代码", "")
+Container(binding, "生成的 C++ 绑定", "C++14", "")
+Container(rt, "Runtime Support Library", "私有实现", "")
+System_Ext(napi, "HarmonyOS Node-API", "运行时互操作")
+System_Ext(sdk, "ArkTS SDK", "@kit.ArkTS")
 
-Rel(thread, gen, "同步调用")
-Rel(gen, loader, "取模块对象")
-Rel(loader, dispatcher, "首次使用：请求加载")
-Rel(dispatcher, env, "投递加载任务", "IF-06")
-Rel(env, napi, "napi_load_module_with_info", "IF-06")
-Rel(env, loader, "模块对象的强引用")
-Rel(gen, dispatcher, "调用方不在环境线程：投递并等待")
-Rel(dispatcher, env, "投递调用任务", "线程安全函数")
-Rel(env, value, "打开句柄作用域，转换实参")
-Rel(env, napi, "napi_call_function", "IF-06 与 IF-07")
-Rel(napi, arkts, "执行被调用的方法", "IF-07")
-Rel(arkts, env, "返回值，或抛出异常")
-Rel(env, error, "有异常时读取 code 与 message")
-Rel(env, value, "转换结果，关闭句柄作用域")
-Rel(dispatcher, thread, "结果或 ArkError")
+Rel(dev, binding, "util::parseUUID(session, uuid)", "IF-08")
+Rel(binding, rt, "校验 Session 和所属线程")
+Rel(rt, napi, "调用注册表中的 SDK 导出", "IF-06")
+Rel(napi, sdk, "执行 util.parseUUID", "IF-07")
+Rel(rt, binding, "转换字节结果或错误")
+Rel(binding, dev, "返回 C++ 值或 hle::Error", "IF-08")
 
 SHOW_LEGEND()
 @enduml

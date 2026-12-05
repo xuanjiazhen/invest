@@ -1,26 +1,25 @@
 @startuml
 !include <C4/C4_Dynamic.puml>
-title 运行场景：事件订阅与注销
+title 运行场景 · 订阅与注销事件
 
-Container(host, "宿主应用", "C++", "")
-Container(gen, "生成代码", "C++14", "on_netAvailable 与 off_netAvailable")
-Container(async, "Async Bridge", "runtime/", "")
-Container(event, "Event Registry", "runtime/", "")
-Container(env, "环境线程", "ArkTS 运行时环境", "")
-System_Ext(arkts, "ArkTS 系统模块", "NetConnection 的 on 与 off")
+Person(dev, "C++ 业务代码", "")
+Container(binding, "生成的 C++ 绑定", "C++14", "")
+Container(rt, "Runtime Support Library", "私有实现", "")
+System_Ext(napi, "HarmonyOS Node-API", "运行时互操作")
+System_Ext(sdk, "ArkTS SDK", "@kit.BasicServicesKit")
 
-Rel(host, gen, "on_netAvailable(C++ 回调)")
-Rel(gen, async, "为该回调创建 ArkTS 回调函数")
-Rel(gen, event, "登记订阅")
-Rel(gen, env, "在环境线程执行")
-Rel(env, arkts, "on('netAvailable', ArkTS 回调)", "IF-07")
-Rel(gen, host, "登记句柄")
-Rel(arkts, env, "事件发生：调用 ArkTS 回调")
-Rel(async, host, "C++ 回调在环境线程执行")
-Rel(host, gen, "析构登记句柄，或 off_netAvailable(登记句柄)")
-Rel(gen, event, "移除登记")
-Rel(env, arkts, "off('netAvailable', 同一个 ArkTS 回调)", "IF-07")
-Rel(host, gen, "off_netAvailable()：注销该事件的全部回调")
+Rel(dev, binding, "传入事件标识与 C++ 回调", "IF-08")
+Rel(binding, rt, "创建订阅并保留函数身份")
+Rel(rt, napi, "以保留的函数注册", "IF-06")
+Rel(napi, sdk, "执行 emitter.on<T>", "IF-07")
+Rel(binding, dev, "返回 Subscription 或错误", "IF-08")
+Rel(sdk, napi, "提交事件", "IF-07")
+Rel(napi, rt, "检查订阅状态", "IF-06")
+Rel(rt, dev, "交付已映射的 C++ 事件数据", "IF-08")
+Rel(dev, binding, "关闭订阅", "IF-08")
+Rel(binding, rt, "订阅失效，抑制迟到事件")
+Rel(rt, napi, "传入原函数执行注销", "IF-06")
+Rel(napi, sdk, "执行 emitter.off<T>", "IF-07")
 
 SHOW_LEGEND()
 @enduml

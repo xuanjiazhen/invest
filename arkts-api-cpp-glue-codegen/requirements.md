@@ -147,5 +147,5 @@
 | D-03 | 首期输入覆盖的声明集合 | 范围、质量场景 | `openharmony/ets/api` 全量目录为量级参照；HMS API 为扩展；`struct` 声明不生成（ADR-009） |
 | D-04 | 质量目标及其数值 | 质量目标、质量需求 | 5 项质量目标、10 个场景，数值为草案（`docs/10-quality-requirements.md`） |
 | D-05 | arc42 详细程度（LEAN / ESSENTIAL / THOROUGH） | 全部章节 | ESSENTIAL，另对 3 个构建块给出 Level 2 |
-| D-06 | 工具名称 | 全部章节 | 工作名 ArkGlue（ADR-011） |
+| D-06 | 工具名称 | 全部章节 | 工作名 HLE（ADR-011） |
 | D-07 | 异步接口在 C++ 侧的形式（回调、future 或协程）；对象接口的表示（句柄或值结构） | 架构决策 | 异步接口为回调；同步接口的错误以 `ark::Expected<T>` 返回；对象分为数据结构体与对象句柄包装类（ADR-005、ADR-006、ADR-013） |

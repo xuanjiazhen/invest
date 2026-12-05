@@ -2,94 +2,57 @@
 
 ## 概述
 
-系统在两类节点上运行。生成工具运行在开发机与持续集成节点上，形态是一个 npm 包：前端部分运行在 Node.js 进程中，后端部分是随包分发的预编译原生可执行文件。生成物与运行时支撑库运行在目标设备上，被编译进宿主应用的原生库，并与系统提供的 Node-API 运行时库链接。
-
-两类节点的部署形态分别对应两类质量目标。工具一侧的全部运行依赖都在 npm 包内，支撑 `#usable`；前端并行度由节点核数决定，支撑 `#efficient`。设备一侧只增加一个库的依赖，Node-API 的版本要求集中在运行时支撑库内。
+开发机和 CI 运行扩展了 C++ 目标的 HLE。生成的 C++14 绑定及运行时支撑随宿主应用构建和发布，在目标设备的现有 ArkTS 环境中调用 SDK。业务 C++ 编译单元使用生成的公开头。
 
 ---
 
 ## 7.1 开发与持续集成节点
 
-### 部署图
-
 ![部署视图：开发与持续集成节点](diagrams/deployment-dev.svg)
 
-源文件：[`diagrams/deployment-dev.puml`](diagrams/deployment-dev.puml)
+图源：[PlantUML](diagrams/deployment-dev.puml)
 
-### 基础设施组件
+| 部署单元 | 依赖与用途 |
+| --- | --- |
+| HLE 工具 | 开发机或 CI 上的构建期工具。复用现有命令行驱动，调度 Node.js 声明前端和 C++14 生成后端。沿用已有仓颉目标的解析输入契约。 |
+| Node.js 与目标 SDK 的 TypeScript 模块 | 运行 HLE 声明解析器。记录实际选用的模块版本、SDK 版本和 HLE 基线。 |
+| HarmonyOS SDK | 为共享前端提供声明与 Kit 导出，为宿主构建提供 Native SDK 和目标 ABI 工具链。 |
+| 宿主工程构建 | 把生成的公开头、私有实现、注册代码和运行时支撑接入 DevEco、CMake 等已有构建链。 |
 
-| Component | Type | Purpose | Sizing / Count |
-|-----------|------|---------|----------------|
-| 开发机 | Windows、macOS 或 Linux 工作站 | 运行生成工具 | 1 台；耗时度量用的参考机器为 8 物理核（第 1.2 节第 3 项） |
-| Node.js 运行时 | 运行环境 | 承载命令行入口、前端工作线程与报告输出 | 版本 20 及以上；每次运行 1 个进程 |
-| 持续集成节点 | CI 运行器 | 在 SDK 更新后重新生成并与基线文件比对 | 与流水线中的其他任务共用 |
-| HarmonyOS SDK | 本机目录 | 提供输入的声明文件；其中的 TypeScript 编译器供前端加载 | 1 份 |
-| npm 仓库 | 包仓库 | 分发工具包 | — |
+| 构建块（第 5 章） | 部署位置 | 职责 |
+| --- | --- | --- |
+| Command-Line Driver | HLE 工具 | 选择生成目标、调度共享解析和 C++ 后端。 |
+| HLE Declaration Front-End | Node.js 解析单元及其 IR 适配 | 解析 AST，复用逐文件 JSON，交付版本化规范 IR。 |
+| Corpus Linker | 构建主机上的 C++14 后端进程 | 解析 Kit 导出与跨模块依赖。 |
+| Type Mapper | 构建主机上的 C++14 后端进程 | 生成 C++ 绑定映射计划。 |
+| Code Generator | 构建主机上的 C++14 后端进程 | 写出公开头、私有实现、构建描述和注册产物。 |
+| Report Generator | HLE 工具 | 汇总诊断和度量。 |
+| Runtime Support Library | 宿主构建的原生模块 | 随应用部署到目标设备。 |
 
-### 软件到基础设施的映射
-
-| Building Block (Section 5) | Deployed On | Instances | Notes |
-|--------------------|-------------|-----------|-------|
-| Command-Line Driver | Node.js 进程的主线程 | 每次运行 1 个 | npm 包内的可执行入口 |
-| Declaration Front-End | Node.js 进程的工作线程 | 默认为逻辑处理器数减 1，至少 1 个；可用选项指定 | 每个工作线程各加载一份 TypeScript 编译器模块；内部构件 Program Loader、Declaration Visitor、Type Serializer、JSDoc Extractor、IR Writer 都在工作线程内运行 |
-| Corpus Linker | 后端原生进程 | 每次运行 1 个 | npm 包内按操作系统与 CPU 架构各附一份预编译可执行文件 |
-| Type Mapper | 后端原生进程 | 每次运行 1 个 | 同上 |
-| Code Generator | 后端原生进程 | 进程内按模块并行，线程数默认与逻辑处理器数相同 | 内部构件 Header Emitter、Impl Emitter、C ABI Emitter、Build Emitter、Manifest Emitter 共用 Text Sanitizer |
-| Report Generator | Node.js 进程的主线程 | 每次运行 1 个 | — |
-| Runtime Support Library | 目标设备上的宿主应用 | 随宿主应用 | 见 7.2 |
-
-### 质量目标的实现
-
-| Quality Goal (Section 1.2) | Infrastructure Mechanism |
-|--------------------|--------------------------|
-| `#efficient` 全量生成不超过 10 秒 | 前端按文件分配到工作线程并行解析；后端为原生进程，进程内按模块并行 |
-| `#usable` 命令不超过 3 条 | 全部运行依赖随 npm 包分发；后端为预编译二进制，使用者无需编译工具链 |
-| `#reliable` 输出确定 | 生成物不写入节点的主机名、用户名与绝对路径；节点差异只影响报告中的耗时字段 |
+CI 固定输入声明、HLE 和解析器版本。共享前端变更执行已有仓颉后端回归，同时验证 C++ 目标的生成确定性和公开头的独立编译。单 Kit 生成墙钟与宿主编译、打包分别计量。
 
 ---
 
 ## 7.2 目标设备节点
 
-### 部署图
-
 ![部署视图：目标设备节点](diagrams/deployment-target.svg)
 
-源文件：[`diagrams/deployment-target.puml`](diagrams/deployment-target.puml)
+图源：[PlantUML](diagrams/deployment-target.puml)
 
-### 基础设施组件
-
-| Component | Type | Purpose | Sizing / Count |
-|-----------|------|---------|----------------|
-| 目标设备 | 运行 HarmonyOS 的设备 | 运行宿主应用 | 系统 API 版本 12 及以上（第 2.1 节） |
-| 宿主应用进程 | 应用进程 | 加载包含生成物的原生库；提供 ArkTS 运行时环境与应用上下文 | 每个使用生成物的应用 1 个 |
-| Node-API 运行时库 | 系统共享库 `libace_napi.z.so` | 生成物与 ArkTS 之间的唯一通道 | 由系统提供，每个进程 1 份 |
-| ArkTS 运行时环境 | 进程内的 ArkTS 上下文 | 执行被调用的 API | 由宿主应用的主线程或 Worker 线程提供；或由 Standalone Runtime 在专用线程上创建，每进程上限 64 个 |
-| NDK 工具链 | 编译工具链 | 编译生成物与运行时支撑库 | 开发机 SDK 自带 |
-
-### 软件到基础设施的映射
-
-| Building Block (Section 5) | Deployed On | Instances | Notes |
-|--------------------|-------------|-----------|-------|
-| Runtime Support Library | 宿主应用进程 | 每个进程 1 份 | 以静态库或共享库链接。内部构件 Env & Dispatcher、Module Loader、Value & Conversion、Object Wrapper、Async Bridge、Event Registry、Error Mapping 都在进程内；Standalone Runtime 只在宿主没有 ArkTS 运行时环境时创建专用线程 |
-| 生成物（Code Generator 的输出） | 宿主应用进程 | 随被引入的模块数量 | 每个声明文件对应一个编译单元 |
-| 宿主应用自身的 C++ 代码 | 宿主应用进程 | — | 调用生成接口；向运行时支撑库交出 `napi_env` 与需要的 `Context` 对象 |
-
-### 质量目标的实现
-
-| Quality Goal (Section 1.2) | Infrastructure Mechanism |
-|--------------------|--------------------------|
-| `#suitable` 生成代码可编译 | 生成物只依赖 C++14 标准库、NDK 自带头文件与运行时支撑库 |
-| `#reliable` 运行期行为 | Node-API 调用限定在环境线程（ADR-008）；对象引用的创建与释放都在环境线程（第 8.3 节） |
+| 部署单元 | 职责 |
+| --- | --- |
+| 鸿蒙 PC 应用 | 使用带 ArkTS 入口的 DevEco Native C++ 模板，或已接入 ArkTS 宿主的工程。业务 C++ 代码包含生成的公开头，调用已编入应用的绑定（IF-08）。 |
+| 宿主集成与生成绑定 | 在有效 ArkTS 环境中交接注册数据和会话。常规接入由模板及生成产物完成。自定义宿主按现有生命周期完成一次适配。 |
+| Runtime Support Library | 与生成实现一起编入应用原生模块。管理调用所属线程、模块注册、值转换、对象引用和错误交付。 |
+| Node-API 系统库 | `libace_napi.z.so` 是运行库私有实现的链接依赖（IF-06）。各 API 仍受目标 SDK 版本、SysCap、授权与镜像实现约束。 |
+| ArkTS SDK 模块 | 在宿主所属环境中执行前端选定的公开 API（IF-07）。 |
 
 ---
 
 ## 7.3 环境差异
 
-| Aspect | 开发机 | 持续集成节点 | 目标设备 |
-|--------|---------|-------------|---------|
-| 用途 | 生成、阅读报告、调试生成物 | 批量生成、与基线文件比对 | 运行宿主应用 |
-| 输入 | 本机 SDK 的声明文件 | 流水线固定版本的 SDK 声明文件 | — |
-| 输出位置 | 本地目录 | 构建产物目录 | — |
-| Node.js | 20 及以上 | 20 及以上，版本固定 | 不适用 |
-| 度量留存 | 控制台摘要 | `report.json` 存档；耗时与基线比对 | 运行期日志，经日志处理函数交给宿主 |
-| 网络与传输加密 | 不适用：工具运行时不访问网络 | 不适用：只在安装 npm 包时经包仓库获取 | 不适用：生成物与运行时支撑库不发起网络连接 |
+| 环境 | 主要验证 |
+| --- | --- |
+| 开发机 | HLE 生成、C++14 公开头隔离编译、宿主构建接入。 |
+| CI | 共享前端兼容性、诊断定位、生成结果确定性、可复现构建。 |
+| 鸿蒙 PC 模拟器 | Top 10 Kit 非 UI 代表用例安装与实跑、行为一致性、胶水减量和同条件性能对照。 |
