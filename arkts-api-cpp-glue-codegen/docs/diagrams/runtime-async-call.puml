@@ -3,7 +3,7 @@
 title 运行场景：运行期异步调用
 
 Container(thread, "宿主应用线程", "C++", "调用方，携带 C++ 回调")
-Container(gen, "生成代码", "C++17", "")
+Container(gen, "生成代码", "C++14", "")
 Container(dispatcher, "Env & Dispatcher", "runtime/", "")
 Container(async, "Async Bridge", "runtime/", "")
 Container(value, "Value & Conversion", "runtime/", "")

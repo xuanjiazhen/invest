@@ -3,12 +3,12 @@
 title 构建块视图 Level 2 — Code Generator
 
 Container_Boundary(gen, "Code Generator（backend/codegen/）") {
-    Component(header, "Header Emitter", "C++17", "公共头文件：命名空间、枚举、数据结构体、对象句柄包装类、函数声明")
-    Component(impl, "Impl Emitter", "C++17", "实现文件：参数转换、方法调用、结果转换")
+    Component(header, "Header Emitter", "C++14", "公共头文件：命名空间、枚举、数据结构体、对象句柄包装类、函数声明")
+    Component(impl, "Impl Emitter", "C++14", "实现文件：参数转换、方法调用、结果转换")
     Component(cabi, "C ABI Emitter", "C", "C 接口头文件与 extern C 包装函数（可选）")
     Component(build, "Build Emitter", "CMake 与 GN", "构建描述；复制运行时支撑库源码")
     Component(manifest, "Manifest Emitter", "JSON", "每个模块的元数据清单")
-    Component(san, "Text Sanitizer", "C++17", "注释、字符串字面量与标识符的转义；供各输出组件共用")
+    Component(san, "Text Sanitizer", "C++14", "注释、字符串字面量与标识符的转义；供各输出组件共用")
 }
 
 Container_Ext(plan, "映射计划", "进程内数据结构", "由 Type Mapper 产出")

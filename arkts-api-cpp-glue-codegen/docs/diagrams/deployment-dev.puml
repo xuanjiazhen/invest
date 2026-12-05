@@ -10,10 +10,10 @@ Deployment_Node(dev, "开发机与持续集成节点", "Windows、macOS 或 Linu
         Container(report, "Report Generator", "Node.js", "主线程")
     }
 
-    Deployment_Node(native, "后端原生进程", "C++17") {
-        Container(linker, "Corpus Linker", "C++17", "")
-        Container(mapper, "Type Mapper", "C++17", "")
-        Container(gen, "Code Generator", "C++17", "按模块并行")
+    Deployment_Node(native, "后端原生进程", "C++14") {
+        Container(linker, "Corpus Linker", "C++14", "")
+        Container(mapper, "Type Mapper", "C++14", "")
+        Container(gen, "Code Generator", "C++14", "按模块并行")
     }
 
     Deployment_Node(sdk, "HarmonyOS SDK 目录", "文件系统") {

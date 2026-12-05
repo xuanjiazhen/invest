@@ -16,7 +16,7 @@
 |---------|--------|-----------|
 | 前端运行环境与解析器 | Node.js 20 及以上，调用 SDK `ets-loader` 自带的 TypeScript 编译器（4.9.5） | 声明语法由 TypeScript 编译器定义，复用它可跟随语法演进；HLE 与 dts2cpp 采用同一做法。备选：自研解析器、tree-sitter |
 | 中间表示 | UTF-8 JSON，带 `irVersion` 字段 | 前端与后端可跨语言、跨进程；中间表示文件可直接作为测试基线。备选：沿用 HLE 的中间表示格式 |
-| 后端语言 | C++17 | 与运行时支撑库、生成物使用同一编译器和标准库。备选：全 TypeScript、仓颉 |
+| 后端语言 | C++14 | 与运行时支撑库、生成物使用同一编译器和标准库。备选：全 TypeScript、仓颉 |
 | 后端 JSON 读写 | 随源码携带的单头文件 JSON 库 | NDK 无标准 JSON；避免运行时动态依赖。备选：自研最小 JSON 读取器 |
 | 运行期接口 | Node-API 扩展接口，最低支持 API 12 | 约束（第 2.1 节）。备选：JSVM-API（不支持 ArkTS） |
 | 模块加载接口 | `napi_load_module_with_info` 为主，`napi_load_module` 为后备 | 见 ADR-012 |

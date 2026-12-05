@@ -6,7 +6,7 @@ Person(ci, "持续集成", "以全量目录为输入")
 System_Ext(sdk, "HarmonyOS SDK", "@ohos.annotation.d.ets 含 export @interface 声明")
 Container(cli, "Command-Line Driver", "Node.js", "")
 Container(fe, "Declaration Front-End", "Program Loader 等", "")
-Container(backend, "后端", "C++17", "Corpus Linker、Type Mapper、Code Generator")
+Container(backend, "后端", "C++14", "Corpus Linker、Type Mapper、Code Generator")
 Container(report, "Report Generator", "Node.js", "")
 
 Rel(fe, sdk, "读取文件", "IF-01")

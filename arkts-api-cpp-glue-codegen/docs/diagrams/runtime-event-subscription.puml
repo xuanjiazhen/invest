@@ -3,7 +3,7 @@
 title 运行场景：事件订阅与注销
 
 Container(host, "宿主应用", "C++", "")
-Container(gen, "生成代码", "C++17", "on_netAvailable 与 off_netAvailable")
+Container(gen, "生成代码", "C++14", "on_netAvailable 与 off_netAvailable")
 Container(async, "Async Bridge", "runtime/", "")
 Container(event, "Event Registry", "runtime/", "")
 Container(env, "环境线程", "ArkTS 运行时环境", "")

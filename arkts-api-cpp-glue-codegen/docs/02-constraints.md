@@ -41,4 +41,4 @@
 | 架构文档采用 arc42-toolkit 的约定：C4 PlantUML 图、`IF-xx` / `QS-xx` / `ADR-xxx` / `RISK-xx` / `DEBT-xx` 标识、Q42 质量属性标签 | 原始需求指定以该工具包的模板内容为依据 |
 | 交付到 OpenHarmony 系统侧编译的 C++ 代码遵循 OpenHarmony C++ 语言编程规范 | 系统侧代码仓的准入要求；面向应用的生成代码以此为同一基线 |
 | 生成文件带固定的生成标识注释，不写入时间戳、绝对路径与用户名 | 确定性目标（第 1.2 节第 2 项）与代码评审惯例 |
-| 生成代码与运行时支撑库采用 C++17 | `std::optional`、`std::variant`、`std::string_view` 可用的最低语言标准；只读视图等 C++20 才有的类型由运行时支撑库自带 |
+| 生成代码与运行时支撑库采用 C++14 | `std::optional`、`std::variant`、`std::string_view` 可用的最低语言标准；只读视图等 C++20 才有的类型由运行时支撑库自带 |

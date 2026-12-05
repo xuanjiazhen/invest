@@ -195,7 +195,7 @@ Negative:
 | Alternative | Why Rejected |
 |-------------|-------------|
 | 返回 `std::future<T>` | 需要额外线程或事件循环推进才能完成 future；在非环境线程上等待 future 容易与环境线程互相等待 |
-| C++20 协程 | 约定的语言标准是 C++17（第 2.4 节） |
+| C++20 协程 | 约定的语言标准是 C++14（第 2.4 节） |
 
 **Implications:**
 - Building blocks affected (→ Section 5): Type Mapper、Code Generator、Runtime Support Library
@@ -273,7 +273,7 @@ Negative:
 **Implications:**
 - Building blocks affected (→ Section 5): Runtime Support Library、Code Generator
 - Quality goals supported (→ Section 1.2): `#reliable` 确定性与健壮性；`#suitable` 覆盖与可编译
-- Constraints created (→ Section 2): 运行时支撑库只依赖 C++17 标准库与 NDK 头文件
+- Constraints created (→ Section 2): 运行时支撑库只依赖 C++14 标准库与 NDK 头文件
 - Risks created (→ Section 11): RISK-09
 
 ---

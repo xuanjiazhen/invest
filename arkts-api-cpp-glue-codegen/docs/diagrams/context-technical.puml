@@ -7,7 +7,7 @@ Person(cppdev, "C++ 开发者", "运行生成工具，编译并链接生成物")
 System_Boundary(tool, "ArkGlue 生成工具") {
     Container(cli, "命令行入口", "Node.js 20", "解析参数、调度前端与后端、决定退出码、输出报告")
     Container(frontend, "前端", "Node.js 工作线程", "把每个声明文件解析为中间表示")
-    Container(backend, "后端", "C++17 原生进程", "建立符号表、产出映射计划、生成 C++ 代码")
+    Container(backend, "后端", "C++14 原生进程", "建立符号表、产出映射计划、生成 C++ 代码")
 }
 
 System_Ext(sdk, "HarmonyOS SDK", "openharmony/ets/api 下的 .d.ts 与 .d.ets")

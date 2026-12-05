@@ -3,7 +3,7 @@
 title 运行场景：运行期同步调用（调用方不在环境线程）
 
 Container(thread, "宿主应用工作线程", "C++", "调用方")
-Container(gen, "生成代码", "C++17", "")
+Container(gen, "生成代码", "C++14", "")
 Container(loader, "Module Loader", "runtime/", "")
 Container(dispatcher, "Env & Dispatcher", "runtime/", "")
 Container(value, "Value & Conversion", "runtime/", "")
