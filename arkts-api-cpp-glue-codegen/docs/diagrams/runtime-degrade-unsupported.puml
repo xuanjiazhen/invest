@@ -1,0 +1,22 @@
+@startuml
+!include <C4/C4_Dynamic.puml>
+title 运行场景：含不支持语法的输入
+
+Person(ci, "持续集成", "以全量目录为输入")
+System_Ext(sdk, "HarmonyOS SDK", "@ohos.annotation.d.ets 含 export @interface 声明")
+Container(cli, "Command-Line Driver", "Node.js", "")
+Container(fe, "Declaration Front-End", "Program Loader 等", "")
+Container(backend, "后端", "C++17", "Corpus Linker、Type Mapper、Code Generator")
+Container(report, "Report Generator", "Node.js", "")
+
+Rel(fe, sdk, "读取文件", "IF-01")
+Rel(fe, fe, "收到 6 条语法诊断：行、列、文本")
+Rel(fe, cli, "该文件的中间表示与诊断，其余声明照常")
+Rel(cli, backend, "与其他文件一并交给后端")
+Rel(backend, cli, "可解析声明的代码与降级条目")
+Rel(cli, report, "前端与后端的诊断")
+Rel(report, ci, "报告：每条诊断的位置、级别与代码", "IF-04")
+Rel(cli, ci, "严格模式退出码 3，默认模式 0", "IF-02")
+
+SHOW_LEGEND()
+@enduml

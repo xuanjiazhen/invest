@@ -1,0 +1,29 @@
+@startuml
+!include <C4/C4_Component.puml>
+title 构建块视图 Level 2 — Declaration Front-End
+
+Container_Boundary(fe, "Declaration Front-End（frontend/，每个工作线程内一份）") {
+    Component(loader, "Program Loader", "Node.js", "为单个文件创建语法程序，收集语法诊断")
+    Component(visitor, "Declaration Visitor", "Node.js", "遍历语法树，产出声明")
+    Component(ser, "Type Serializer", "Node.js", "把类型节点转写为结构化的类型")
+    Component(jsdoc, "JSDoc Extractor", "Node.js", "提取 JSDoc 标签及其文本")
+    Component(writer, "IR Writer", "Node.js", "写出带 irVersion 的 JSON")
+}
+
+System_Ext(sdk, "HarmonyOS SDK", ".d.ts 与 .d.ets")
+System_Ext(ts, "TypeScript 编译器", "4.9.5")
+Container_Ext(ir, "中间表示文件", "JSON", "文件名.ir.json")
+
+Rel(sdk, loader, "读取单个声明文件", "IF-01")
+Rel(loader, ts, "创建语法程序、求枚举常量", "IF-05")
+Rel(loader, visitor, "语法树与语法诊断")
+Rel(visitor, ser, "类型节点")
+Rel(visitor, jsdoc, "声明节点")
+Rel(visitor, writer, "声明与导出关系")
+Rel(ser, writer, "TypeNode")
+Rel(jsdoc, writer, "Tag")
+Rel(loader, writer, "诊断")
+Rel(writer, ir, "写出", "文件系统")
+
+SHOW_LEGEND()
+@enduml

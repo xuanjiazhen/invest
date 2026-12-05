@@ -1,0 +1,41 @@
+@startuml
+!include <C4/C4_Component.puml>
+title 构建块视图 Level 1 — ArkGlue
+
+Person(cppdev, "C++ 开发者", "")
+
+Container_Boundary(node, "Node.js 进程") {
+    Component(cli, "Command-Line Driver", "cli/", "解析参数、发现文件、调度各阶段、决定退出码")
+    Component(fe, "Declaration Front-End", "frontend/", "把每个声明文件解析为中间表示")
+    Component(report, "Report Generator", "cli/report/", "汇总诊断与度量，输出摘要与 JSON 报告")
+}
+
+Container_Boundary(native, "后端原生进程") {
+    Component(linker, "Corpus Linker", "backend/linker/", "建立符号表、依赖图与导出可达性")
+    Component(mapper, "Type Mapper", "backend/typemap/", "为每条声明决定 C++ 表示，产出映射计划")
+    Component(gen, "Code Generator", "backend/codegen/", "输出 C++ 源码、构建描述与元数据清单")
+}
+
+Container_Boundary(device, "目标设备：宿主应用进程") {
+    Component(rt, "Runtime Support Library", "runtime/", "封装 Node-API：线程调度、模块加载、值转换、回调、错误映射")
+}
+
+System_Ext(sdk, "HarmonyOS SDK", ".d.ts 与 .d.ets")
+System_Ext(ts, "TypeScript 编译器", "4.9.5")
+
+Rel(cppdev, cli, "命令行", "IF-02")
+Rel(sdk, cli, "发现输入文件", "IF-01")
+Rel(sdk, fe, "读取文件", "IF-01")
+Rel(cli, fe, "文件任务", "线程消息")
+Rel(fe, ts, "语法树与枚举常量", "IF-05")
+Rel(fe, cli, "中间表示与诊断", "文件")
+Rel(cli, linker, "启动后端，传递任务文件", "子进程")
+Rel(linker, mapper, "链接结果")
+Rel(mapper, gen, "映射计划")
+Rel(gen, cli, "生成物", "IF-03")
+Rel(cli, report, "前端与后端的诊断")
+Rel(report, cppdev, "诊断与度量报告", "IF-04")
+Rel(gen, rt, "生成代码在运行期依赖", "C++ 头文件")
+
+SHOW_LEGEND()
+@enduml

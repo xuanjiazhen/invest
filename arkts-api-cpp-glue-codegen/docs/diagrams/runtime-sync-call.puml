@@ -1,0 +1,32 @@
+@startuml
+!include <C4/C4_Dynamic.puml>
+title 运行场景：运行期同步调用（调用方不在环境线程）
+
+Container(thread, "宿主应用工作线程", "C++", "调用方")
+Container(gen, "生成代码", "C++17", "")
+Container(loader, "Module Loader", "runtime/", "")
+Container(dispatcher, "Env & Dispatcher", "runtime/", "")
+Container(value, "Value & Conversion", "runtime/", "")
+Container(error, "Error Mapping", "runtime/", "")
+Container(env, "环境线程", "ArkTS 运行时环境", "")
+System_Ext(napi, "Node-API 运行时库", "libace_napi.z.so")
+System_Ext(arkts, "ArkTS 系统模块", "")
+
+Rel(thread, gen, "同步调用")
+Rel(gen, loader, "取模块对象")
+Rel(loader, dispatcher, "首次使用：请求加载")
+Rel(dispatcher, env, "投递加载任务", "IF-06")
+Rel(env, napi, "napi_load_module_with_info", "IF-06")
+Rel(env, loader, "模块对象的强引用")
+Rel(gen, dispatcher, "调用方不在环境线程：投递并等待")
+Rel(dispatcher, env, "投递调用任务", "线程安全函数")
+Rel(env, value, "打开句柄作用域，转换实参")
+Rel(env, napi, "napi_call_function", "IF-06 与 IF-07")
+Rel(napi, arkts, "执行被调用的方法", "IF-07")
+Rel(arkts, env, "返回值，或抛出异常")
+Rel(env, error, "有异常时读取 code 与 message")
+Rel(env, value, "转换结果，关闭句柄作用域")
+Rel(dispatcher, thread, "结果或 ArkError")
+
+SHOW_LEGEND()
+@enduml

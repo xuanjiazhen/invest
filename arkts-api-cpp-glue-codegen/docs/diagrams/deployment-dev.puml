@@ -1,0 +1,42 @@
+@startuml
+!include <C4/C4_Deployment.puml>
+title 部署视图：开发与持续集成节点
+
+Deployment_Node(dev, "开发机与持续集成节点", "Windows、macOS 或 Linux", "参考机器为 8 物理核") {
+
+    Deployment_Node(node, "Node.js 进程", "Node.js 20 及以上") {
+        Container(cli, "Command-Line Driver", "Node.js", "主线程，每次运行 1 个")
+        Container(fe, "Declaration Front-End", "TypeScript 4.9.5", "工作线程池")
+        Container(report, "Report Generator", "Node.js", "主线程")
+    }
+
+    Deployment_Node(native, "后端原生进程", "C++17") {
+        Container(linker, "Corpus Linker", "C++17", "")
+        Container(mapper, "Type Mapper", "C++17", "")
+        Container(gen, "Code Generator", "C++17", "按模块并行")
+    }
+
+    Deployment_Node(sdk, "HarmonyOS SDK 目录", "文件系统") {
+        Container(dts, "声明文件", ".d.ts 与 .d.ets", "只读")
+        Container(ts, "TypeScript 编译器", "typescript 4.9.5", "由前端加载")
+    }
+
+    Deployment_Node(out, "输出目录", "文件系统") {
+        Container(files, "生成物与报告", "C++、CMake、JSON", "")
+    }
+}
+
+System_Ext(npm, "npm 仓库", "分发工具包")
+
+Rel(npm, cli, "安装")
+Rel(cli, fe, "文件任务")
+Rel(fe, dts, "读取", "IF-01")
+Rel(fe, ts, "加载", "IF-05")
+Rel(cli, linker, "启动", "子进程")
+Rel(linker, mapper, "")
+Rel(mapper, gen, "")
+Rel(gen, files, "写出", "IF-03")
+Rel(report, files, "写出", "IF-04")
+
+SHOW_LEGEND()
+@enduml

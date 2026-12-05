@@ -1,0 +1,26 @@
+@startuml
+!include <C4/C4_Dynamic.puml>
+title 运行场景：事件订阅与注销
+
+Container(host, "宿主应用", "C++", "")
+Container(gen, "生成代码", "C++17", "on_netAvailable 与 off_netAvailable")
+Container(async, "Async Bridge", "runtime/", "")
+Container(event, "Event Registry", "runtime/", "")
+Container(env, "环境线程", "ArkTS 运行时环境", "")
+System_Ext(arkts, "ArkTS 系统模块", "NetConnection 的 on 与 off")
+
+Rel(host, gen, "on_netAvailable(C++ 回调)")
+Rel(gen, async, "为该回调创建 ArkTS 回调函数")
+Rel(gen, event, "登记订阅")
+Rel(gen, env, "在环境线程执行")
+Rel(env, arkts, "on('netAvailable', ArkTS 回调)", "IF-07")
+Rel(gen, host, "登记句柄")
+Rel(arkts, env, "事件发生：调用 ArkTS 回调")
+Rel(async, host, "C++ 回调在环境线程执行")
+Rel(host, gen, "析构登记句柄，或 off_netAvailable(登记句柄)")
+Rel(gen, event, "移除登记")
+Rel(env, arkts, "off('netAvailable', 同一个 ArkTS 回调)", "IF-07")
+Rel(host, gen, "off_netAvailable()：注销该事件的全部回调")
+
+SHOW_LEGEND()
+@enduml

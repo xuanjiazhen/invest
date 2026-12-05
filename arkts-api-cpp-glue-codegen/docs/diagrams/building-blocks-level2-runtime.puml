@@ -1,0 +1,35 @@
+@startuml
+!include <C4/C4_Component.puml>
+title 构建块视图 Level 2 — Runtime Support Library
+
+Container_Boundary(rt, "Runtime Support Library（runtime/）") {
+    Component(dispatcher, "Env & Dispatcher", "C++17", "持有 napi_env；判断线程；把任务投递到环境线程")
+    Component(loader, "Module Loader", "C++17", "按模块名加载 ArkTS 模块，以强引用缓存")
+    Component(value, "Value & Conversion", "C++17", "值与 C++ 类型之间的双向转换")
+    Component(obj, "Object Wrapper", "C++17", "对象句柄包装类的基类 ark::Object")
+    Component(async, "Async Bridge", "C++17", "Promise 与回调的相互转换")
+    Component(event, "Event Registry", "C++17", "事件订阅的登记与注销")
+    Component(error, "Error Mapping", "C++17", "读取 code 与 message，构造 ArkError")
+    Component(standalone, "Standalone Runtime", "C++17", "在没有 ArkTS 侧的进程中创建运行时环境")
+}
+
+Container_Ext(gen, "生成代码", "C++17", "每个声明文件对应的实现文件")
+System_Ext(napi, "Node-API 运行时库", "libace_napi.z.so")
+System_Ext(arkts, "ArkTS 系统模块", "设备上的 @ohos.* 与 @system.*")
+
+Rel(gen, dispatcher, "取环境")
+Rel(gen, loader, "取模块对象")
+Rel(gen, value, "转换参数与结果")
+Rel(gen, obj, "对象句柄")
+Rel(gen, async, "发起异步调用")
+Rel(gen, event, "事件订阅")
+Rel(standalone, dispatcher, "创建环境")
+Rel(dispatcher, napi, "线程安全函数、句柄作用域、引用", "IF-06")
+Rel(loader, napi, "napi_load_module_with_info", "IF-06")
+Rel(value, napi, "值转换", "IF-06")
+Rel(obj, napi, "取属性、调用方法、新建实例", "IF-06 与 IF-07")
+Rel(async, napi, "调用函数并挂接 then", "IF-06 与 IF-07")
+Rel(error, napi, "读取待决异常", "IF-06")
+
+SHOW_LEGEND()
+@enduml

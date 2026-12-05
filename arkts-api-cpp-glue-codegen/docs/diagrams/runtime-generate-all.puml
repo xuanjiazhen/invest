@@ -1,0 +1,28 @@
+@startuml
+!include <C4/C4_Dynamic.puml>
+title 运行场景：全量生成
+
+Person(dev, "C++ 开发者或持续集成", "运行命令")
+System_Ext(sdk, "HarmonyOS SDK", "openharmony/ets/api：749 个声明文件")
+Container(cli, "Command-Line Driver", "Node.js", "")
+Container(fe, "Declaration Front-End", "工作线程池", "")
+Container(linker, "Corpus Linker", "C++17", "")
+Container(mapper, "Type Mapper", "C++17", "")
+Container(gen, "Code Generator", "C++17", "")
+Container(report, "Report Generator", "Node.js", "")
+
+Rel(dev, cli, "输入目录、输出目录与选项", "IF-02")
+Rel(cli, sdk, "发现 .d.ts 与 .d.ets 并排序", "IF-01")
+Rel(cli, fe, "按文件分配任务", "线程消息")
+Rel(fe, sdk, "创建语法程序并遍历", "IF-01 与 IF-05")
+Rel(fe, cli, "中间表示与诊断", "文件")
+Rel(cli, linker, "以任务文件启动后端一次", "子进程")
+Rel(linker, mapper, "链接结果")
+Rel(mapper, gen, "映射计划")
+Rel(gen, cli, "C++ 文件、构建描述、元数据清单", "IF-03")
+Rel(cli, report, "前端与后端的诊断和度量")
+Rel(report, dev, "报告与摘要", "IF-04")
+Rel(cli, dev, "退出码", "IF-02")
+
+SHOW_LEGEND()
+@enduml

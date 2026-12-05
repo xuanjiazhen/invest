@@ -1,0 +1,26 @@
+@startuml
+!include <C4/C4_Dynamic.puml>
+title 运行场景：运行期异步调用
+
+Container(thread, "宿主应用线程", "C++", "调用方，携带 C++ 回调")
+Container(gen, "生成代码", "C++17", "")
+Container(dispatcher, "Env & Dispatcher", "runtime/", "")
+Container(async, "Async Bridge", "runtime/", "")
+Container(value, "Value & Conversion", "runtime/", "")
+Container(error, "Error Mapping", "runtime/", "")
+Container(env, "环境线程", "ArkTS 运行时环境", "")
+System_Ext(arkts, "ArkTS 系统模块", "返回 Promise")
+
+Rel(thread, gen, "调用，传入 C++ 回调")
+Rel(gen, dispatcher, "投递发起任务；投递后调用即返回")
+Rel(dispatcher, env, "在环境线程执行", "IF-06")
+Rel(env, async, "创建 onResolve 与 onReject 两个回调函数")
+Rel(env, value, "转换实参")
+Rel(env, arkts, "调用方法得到 Promise，再调用 then(onResolve, onReject)", "IF-07")
+Rel(arkts, env, "稍后：触发 onResolve 或 onReject")
+Rel(env, value, "结果转换为 C++ 类型；接口与类转为对象句柄")
+Rel(env, error, "拒绝时构造 ArkError")
+Rel(async, thread, "调用 C++ 回调：值或 ArkError，恰好一次")
+
+SHOW_LEGEND()
+@enduml

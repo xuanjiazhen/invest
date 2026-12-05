@@ -1,0 +1,30 @@
+@startuml
+!include <C4/C4_Deployment.puml>
+title 部署视图：目标设备节点
+
+Deployment_Node(device, "目标设备", "HarmonyOS", "系统 API 版本 12 及以上") {
+
+    Deployment_Node(app, "宿主应用进程", "应用进程") {
+        Container(host, "宿主应用的 C++ 代码", "C++", "调用生成接口")
+        Container(gen, "生成物", "C++17", "每个声明文件一个编译单元")
+        Container(rt, "Runtime Support Library", "C++17", "静态库或共享库，每个进程 1 份")
+        Container(env, "ArkTS 运行时环境", "主线程或 Worker 线程", "环境线程")
+    }
+
+    Deployment_Node(sys, "系统共享库", "") {
+        Container(napi, "libace_napi.z.so", "Node-API", "")
+    }
+
+    Deployment_Node(mods, "系统模块", "") {
+        System_Ext(arkts, "ArkTS 系统模块", "@ohos.* 与 @system.*")
+    }
+}
+
+Rel(host, gen, "调用")
+Rel(gen, rt, "调用")
+Rel(rt, napi, "全部 Node-API 调用", "IF-06")
+Rel(napi, env, "")
+Rel(env, arkts, "按模块名加载并调用", "IF-07")
+
+SHOW_LEGEND()
+@enduml

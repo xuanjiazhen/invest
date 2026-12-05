@@ -1,0 +1,128 @@
+@startuml
+title 中间表示领域模型
+skinparam classAttributeIconSize 0
+hide circle
+
+package "Declaration Front-End 产出：IrFile" {
+    class IrFile {
+        irVersion : string
+        source : string
+        parserVersion : string
+        declarations : Declaration[]
+        imports : Import[]
+        exports : Export[]
+        diagnostics : Diagnostic[]
+    }
+    abstract class Declaration {
+        id : string
+        kind : DeclKind
+        name : string
+        arktsPath : string
+        loc : SourceLocation
+        tags : Tag[]
+        doc : string
+    }
+    class Namespace {
+        members : Declaration[]
+    }
+    class Callable {
+        parameters : Parameter[]
+        returnType : TypeNode
+        typeParameters : string[]
+        overloadIndex : int
+        isStatic : bool
+        asyncStyle : AsyncStyle
+    }
+    class ObjectShape {
+        extends : TypeNode[]
+        properties : Declaration[]
+        methods : Callable[]
+        constructors : Callable[]
+    }
+    class EnumDecl {
+        isConst : bool
+        members : EnumMember[]
+    }
+    class EnumMember {
+        name : string
+        value : number 或 string
+        valueText : string
+    }
+    class TypeNode {
+        kind : TypeKind
+        name : string
+        typeArgs : TypeNode[]
+        types : TypeNode[]
+    }
+    class Tag {
+        name : string
+        text : string
+    }
+    class SourceLocation {
+        file : string
+        line : int
+        column : int
+    }
+    class Diagnostic {
+        severity : Severity
+        code : string
+        message : string
+    }
+    class Import {
+        specifier : string
+        isTypeOnly : bool
+    }
+    class Export {
+        kind : ExportKind
+        names : string[]
+    }
+}
+
+package "Corpus Linker 产出" {
+    class Symbol {
+        declId : string
+        kind : DeclKind
+        arktsName : string
+        reachability : Reachability
+    }
+    enum Reachability {
+        default
+        named
+        namespaceMember
+        private
+    }
+}
+
+package "Type Mapper 产出：MappingPlan" {
+    class MappingPlan {
+        entries : MappingEntry[]
+    }
+    class MappingEntry {
+        declId : string
+        cppName : string
+        cppKind : CppKind
+        cppType : string
+        header : string
+        degrade : string
+    }
+}
+
+IrFile "1" *-- "*" Declaration
+IrFile "1" *-- "*" Import
+IrFile "1" *-- "*" Export
+IrFile "1" *-- "*" Diagnostic
+Declaration <|-- Namespace
+Declaration <|-- Callable
+Declaration <|-- ObjectShape
+Declaration <|-- EnumDecl
+Namespace "1" *-- "*" Declaration
+ObjectShape "1" *-- "*" Callable
+EnumDecl "1" *-- "*" EnumMember
+Callable ..> TypeNode : returnType
+Declaration "1" *-- "1" SourceLocation
+Declaration "1" *-- "*" Tag
+Diagnostic "1" *-- "1" SourceLocation
+Symbol ..> Declaration : declId
+MappingPlan "1" *-- "*" MappingEntry
+MappingEntry ..> Declaration : declId
+@enduml

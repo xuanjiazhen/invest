@@ -1,0 +1,22 @@
+@startuml
+!include <C4/C4_Context.puml>
+title ArkGlue 业务上下文
+
+Person(cppdev, "C++ 开发者", "在应用的 C++ 代码中调用 ArkTS API")
+Person(ci, "持续集成", "在 SDK 更新后重新生成并与基线比对")
+
+System(arkglue, "ArkGlue 生成工具", "读取 ArkTS 接口声明文件，生成供 C++ 调用 ArkTS API 的胶水代码")
+
+System_Ext(sdk, "HarmonyOS SDK", "提供声明文件 .d.ts 与 .d.ets")
+System_Ext(cabi, "C 接口使用方", "经 C 接口头文件复用胶水层，如仓颉的 foreign 绑定生成器")
+
+Rel(sdk, arkglue, "声明文件", "IF-01")
+Rel(cppdev, arkglue, "运行命令，指定输入与输出", "IF-02")
+Rel(ci, arkglue, "运行命令，指定输入与输出", "IF-02")
+Rel(arkglue, cppdev, "生成的代码与运行时支撑库", "IF-03")
+Rel(arkglue, cppdev, "诊断与度量报告", "IF-04")
+Rel(arkglue, ci, "诊断与度量报告", "IF-04")
+Rel(arkglue, cabi, "C 接口头文件（可选输出）", "IF-08")
+
+SHOW_LEGEND()
+@enduml
